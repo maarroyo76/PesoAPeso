@@ -113,6 +113,11 @@ void main() {
     testWidgets('muestra gastado, ahorrado, disponible y el monto de hoy',
         (tester) async {
       await pump(tester, spent: 400000, saved: 50000);
+      // A la vista, una sola respuesta: cuánto queda. El desglose se abre.
+      expect(find.text('TE QUEDAN ESTE MES'), findsOneWidget);
+      expect(find.text('Gastado'), findsNothing);
+      await tester.tap(find.text('Ver desglose'));
+      await tester.pump();
       expect(find.text('Gastado'), findsOneWidget);
       expect(find.text('Ahorrado'), findsOneWidget);
       expect(find.text('Disponible'), findsOneWidget);
@@ -127,8 +132,12 @@ void main() {
     testWidgets('excedido: hoy muestra \$0 y el desglose el monto excedido',
         (tester) async {
       await pump(tester, spent: 480000, saved: 50000);
-      expect(find.text('Excedido'), findsOneWidget);
+      expect(find.text('TE PASASTE POR'), findsOneWidget);
       expect(find.text(currencyFmt.format(30000)), findsOneWidget);
+      await tester.tap(find.text('Ver desglose'));
+      await tester.pump();
+      expect(find.text('Excedido'), findsOneWidget);
+      expect(find.text(currencyFmt.format(30000)), findsNWidgets(2));
       expect(find.text(currencyFmt.format(0)), findsOneWidget);
       expect(
           find.text('Ya usaste todo el presupuesto del mes'), findsOneWidget);

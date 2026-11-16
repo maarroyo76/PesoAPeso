@@ -449,7 +449,11 @@ class _RecentTxRow extends StatelessWidget {
 /// RF04/RF05: [budget] es el presupuesto TOTAL que el usuario fija
 /// directamente (MonthlyBudgets), no la suma de presupuestos por categoría.
 /// RF51: los aportes a metas ([saved]) también salen de ese presupuesto.
-class _TotalCard extends StatelessWidget {
+///
+/// Con presupuesto, la tarjeta responde una sola pregunta —cuánto queda— y
+/// deja el desglose (gastado, ahorrado, variación) a un toque: seis cifras a
+/// la vez abruman a quien recién empieza.
+class _TotalCard extends StatefulWidget {
   const _TotalCard({
     required this.spent,
     required this.saved,
@@ -475,12 +479,44 @@ class _TotalCard extends StatelessWidget {
   final DateTime? today;
 
   @override
+  State<_TotalCard> createState() => _TotalCardState();
+}
+
+class _TotalCardState extends State<_TotalCard> {
+  bool _showBreakdown = false;
+
+  @override
   Widget build(BuildContext context) {
+    final spent = widget.spent;
+    final saved = widget.saved;
+    final budget = widget.budget;
+    final prevSpent = widget.prevSpent;
+    final today = widget.today;
+    final hasBudget = budget > 0;
     final available =
         availableThisMonth(budget: budget, spent: spent, saved: saved);
-    final overBudget = budget > 0 && available < 0;
-    final ratio = budget > 0 ? ((spent + saved) / budget).clamp(0.0, 1.0) : 0.0;
+    final overBudget = hasBudget && available < 0;
+    final ratio = hasBudget ? ((spent + saved) / budget).clamp(0.0, 1.0) : 0.0;
     final barColor = overBudget ? context.colors.rust : context.colors.green;
+    final delta = prevSpent != null && prevSpent > 0
+        ? _DeltaChip(spent: spent, prevSpent: prevSpent)
+        : null;
+    final labelStyle = TextStyle(
+        fontSize: 11, letterSpacing: 1.2, color: context.colors.inkSoft);
+
+    Widget bigAmount(int amount) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            currencyFmt.format(amount),
+            style: appAmountTextStyle.copyWith(
+              fontSize: 42,
+              fontWeight: FontWeight.w700,
+              height: 1.0,
+              color: overBudget ? context.colors.rust : context.colors.ink,
+            ),
+          ),
+        );
 
     return Container(
       decoration: BoxDecoration(
@@ -493,39 +529,53 @@ class _TotalCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Wrap: con letra grande la variación pasa a la línea siguiente.
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Text('GASTO DEL MES',
-                    style: TextStyle(
-                        fontSize: 11,
-                        letterSpacing: 1.2,
-                        color: context.colors.inkSoft)),
-                if (prevSpent != null && prevSpent! > 0)
-                  _DeltaChip(spent: spent, prevSpent: prevSpent!),
-              ],
-            ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                currencyFmt.format(spent),
-                style: appAmountTextStyle.copyWith(
-                  fontSize: 42,
-                  fontWeight: FontWeight.w700,
-                  height: 1.0,
-                  color: overBudget ? context.colors.rust : context.colors.ink,
-                ),
+            if (!hasBudget) ...[
+              // Wrap: con letra grande la variación pasa a la línea siguiente.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Text('GASTO DEL MES', style: labelStyle),
+                  if (delta != null) delta,
+                ],
               ),
-            ),
-            const SizedBox(height: 4),
-            if (budget > 0) ...[
-              Text('de ${currencyFmt.format(budget)} presupuestado',
+              const SizedBox(height: 6),
+              bigAmount(spent),
+              const SizedBox(height: 4),
+              Text(
+                'Sin presupuesto para este mes. Con uno verás cuánto te '
+                'queda y cuánto puedes gastar por día.',
+                style: TextStyle(fontSize: 13, color: context.colors.inkSoft),
+              ),
+              if (widget.onSetBudget != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.colors.ink,
+                      padding: EdgeInsets.zero,
+                    ),
+                    onPressed: widget.onSetBudget,
+                    child: const Text('Definir presupuesto'),
+                  ),
+                ),
+            ] else ...[
+              Text(
+                  overBudget
+                      ? 'TE PASASTE POR'
+                      : today != null
+                          ? 'TE QUEDAN ESTE MES'
+                          : 'TE SOBRARON',
+                  style: labelStyle),
+              const SizedBox(height: 6),
+              bigAmount(available.abs()),
+              const SizedBox(height: 4),
+              Text(
+                  '${today != null ? 'Llevas gastados' : 'Gastaste'} '
+                  '${currencyFmt.format(spent)} de '
+                  '${currencyFmt.format(budget)}',
                   style:
                       TextStyle(fontSize: 13, color: context.colors.inkSoft)),
               const SizedBox(height: 16),
@@ -535,47 +585,51 @@ class _TotalCard extends StatelessWidget {
                 semanticsLabel: 'Presupuesto del mes',
                 semanticsValue: budgetUsageSemantics(spent + saved, budget),
               ),
-            ] else ...[
-              Text(
-                'Sin presupuesto para este mes. Con uno verás cuánto te '
-                'queda y cuánto puedes gastar por día.',
-                style: TextStyle(fontSize: 13, color: context.colors.inkSoft),
-              ),
-              if (onSetBudget != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: context.colors.ink,
-                      padding: EdgeInsets.zero,
-                    ),
-                    onPressed: onSetBudget,
-                    child: const Text('Definir presupuesto'),
-                  ),
-                ),
-            ],
-            if (budget > 0) ...[
-              const SizedBox(height: 12),
-              // Wrap: con letra grande las cifras bajan a otra línea.
-              Wrap(
-                spacing: 20,
-                runSpacing: 8,
-                children: [
-                  _Figure(label: 'Gastado', amount: spent),
-                  _Figure(label: 'Ahorrado', amount: saved),
-                  if (fromSavings > 0)
-                    _Figure(label: 'Pagado con ahorro', amount: fromSavings),
-                  _Figure(
-                    label: overBudget ? 'Excedido' : 'Disponible',
-                    amount: available.abs(),
-                    color:
-                        overBudget ? context.colors.rust : context.colors.green,
-                  ),
-                ],
-              ),
               if (today != null) ...[
                 const SizedBox(height: 12),
-                _TodayAllowance(available: available, today: today!),
+                _TodayAllowance(available: available, today: today),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.colors.inkSoft,
+                    padding: EdgeInsets.zero,
+                  ),
+                  onPressed: () =>
+                      setState(() => _showBreakdown = !_showBreakdown),
+                  icon: Icon(
+                      _showBreakdown ? Icons.expand_less : Icons.expand_more,
+                      size: 18),
+                  label: Text(
+                      _showBreakdown ? 'Ocultar desglose' : 'Ver desglose'),
+                ),
+              ),
+              if (_showBreakdown) ...[
+                // Wrap: con letra grande las cifras bajan a otra línea.
+                Wrap(
+                  spacing: 20,
+                  runSpacing: 8,
+                  children: [
+                    _Figure(label: 'Gastado', amount: spent),
+                    _Figure(label: 'Ahorrado', amount: saved),
+                    if (widget.fromSavings > 0)
+                      _Figure(
+                          label: 'Pagado con ahorro',
+                          amount: widget.fromSavings),
+                    _Figure(
+                      label: overBudget ? 'Excedido' : 'Disponible',
+                      amount: available.abs(),
+                      color: overBudget
+                          ? context.colors.rust
+                          : context.colors.green,
+                    ),
+                  ],
+                ),
+                if (delta != null) ...[
+                  const SizedBox(height: 10),
+                  delta,
+                ],
               ],
             ],
           ],
