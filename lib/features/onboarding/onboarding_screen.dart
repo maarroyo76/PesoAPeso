@@ -348,7 +348,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ],
       children: [
         const _Hint('Elige en qué gastas. Las que no elijas quedan guardadas y '
-            'las activas cuando quieras desde Ajustes › Categorías.'),
+            'las activas cuando quieras desde Más › Categorías.'),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

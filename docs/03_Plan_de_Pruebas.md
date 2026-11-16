@@ -105,7 +105,7 @@ sistema.
 | Las pantallas no se desbordan con letra al 200% | `large_text_test.dart` |
 
 Cubren las 6 pantallas principales (Resumen, Registrar, Presupuestos, Metas,
-Estadísticas y Ajustes), en tema claro y oscuro. El simulador y la lista de
+Estadísticas y Más), en tema claro y oscuro. El simulador y la lista de
 espera todavía no están en estos tests.
 
 ## 3. Pruebas por iteración

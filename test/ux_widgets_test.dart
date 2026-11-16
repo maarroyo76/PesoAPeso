@@ -283,11 +283,16 @@ void main() {
     await db.close();
   });
 
-  testWidgets('Ajustes muestra cada sección con su nombre (UX05)',
+  testWidgets('"Más" muestra cada sección con su nombre (UX05)',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AjustesScreen()));
+    expect(find.text('HERRAMIENTAS'), findsOneWidget);
+    expect(find.text('CONFIGURACIÓN'), findsOneWidget);
+    expect(find.text('Simular una compra'), findsOneWidget);
     expect(find.text('Categorías'), findsOneWidget);
     expect(find.text('Gastos recurrentes'), findsOneWidget);
+    // La lista es más larga que la pantalla del test.
+    await tester.scrollUntilVisible(find.text('Respaldo'), 200);
     expect(find.text('Respaldo'), findsOneWidget);
   });
 }

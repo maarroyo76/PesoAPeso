@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/section_label.dart';
 import '../categorias/categorias_screen.dart';
 import '../cuotas/cuotas_screen.dart';
 import '../lista_espera/lista_espera_screen.dart';
 import '../metodos_pago/payment_methods_screen.dart';
 import '../recurrentes/recurrentes_screen.dart';
 import '../respaldo/respaldo_screen.dart';
+import '../simulador/simulador_screen.dart';
 
-/// UX05: Categorías, Métodos de pago, Recurrentes y Respaldo con nombre
-/// visible. Antes eran
-/// tres íconos sin texto en la barra superior, reconocibles solo con
-/// pulsación larga.
+/// UX05: todo lo que no es una pestaña, con nombre visible (antes eran tres
+/// íconos sin texto en la barra superior). Se llama "Más" y no "Ajustes"
+/// porque la mitad son herramientas de uso frecuente —simular una compra, la
+/// lista de espera, las cuotas, los recurrentes— que nadie busca en una
+/// pantalla de configuración.
 class AjustesScreen extends StatelessWidget {
   const AjustesScreen({super.key});
 
@@ -19,29 +22,16 @@ class AjustesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.colors.paper,
-      appBar: AppBar(title: const Text('Ajustes')),
+      appBar: AppBar(title: const Text('Más')),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: const [
+          _GroupLabel('Herramientas'),
           _SettingsTile(
-            icon: Icons.sell_outlined,
-            title: 'Categorías',
-            subtitle: 'Crear, editar y elegir ícono y color',
-            screen: CategoriasScreen(),
-          ),
-          Divider(height: 1, indent: 72),
-          _SettingsTile(
-            icon: Icons.credit_card,
-            title: 'Métodos de pago',
-            subtitle: 'Efectivo, débito y tarjetas de crédito',
-            screen: PaymentMethodsScreen(),
-          ),
-          Divider(height: 1, indent: 72),
-          _SettingsTile(
-            icon: Icons.calendar_view_month_outlined,
-            title: 'Compras en cuotas',
-            subtitle: 'Cuotas pagadas y pendientes de cada compra',
-            screen: CuotasScreen(),
+            icon: Icons.calculate_outlined,
+            title: 'Simular una compra',
+            subtitle: 'Mira cómo quedan tus próximos meses antes de comprar',
+            screen: SimuladorScreen(),
           ),
           Divider(height: 1, indent: 72),
           _SettingsTile(
@@ -59,6 +49,28 @@ class AjustesScreen extends StatelessWidget {
           ),
           Divider(height: 1, indent: 72),
           _SettingsTile(
+            icon: Icons.calendar_view_month_outlined,
+            title: 'Compras en cuotas',
+            subtitle: 'Cuotas pagadas y pendientes de cada compra',
+            screen: CuotasScreen(),
+          ),
+          SizedBox(height: 16),
+          _GroupLabel('Configuración'),
+          _SettingsTile(
+            icon: Icons.sell_outlined,
+            title: 'Categorías',
+            subtitle: 'Crear, editar y elegir ícono y color',
+            screen: CategoriasScreen(),
+          ),
+          Divider(height: 1, indent: 72),
+          _SettingsTile(
+            icon: Icons.credit_card,
+            title: 'Métodos de pago',
+            subtitle: 'Efectivo, débito y tarjetas de crédito',
+            screen: PaymentMethodsScreen(),
+          ),
+          Divider(height: 1, indent: 72),
+          _SettingsTile(
             icon: Icons.backup_outlined,
             title: 'Respaldo',
             subtitle: 'Guardar o restaurar tus datos en un archivo',
@@ -68,6 +80,17 @@ class AjustesScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+        child: SectionLabel(text),
+      );
 }
 
 class _SettingsTile extends StatelessWidget {

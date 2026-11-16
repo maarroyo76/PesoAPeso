@@ -37,7 +37,7 @@ const mainScreens = [
   ('Presupuestos', PresupuestosScreen()),
   ('Metas', MetasScreen()),
   ('Estadísticas', EstadisticasScreen()),
-  ('Ajustes', AjustesScreen()),
+  ('Más', AjustesScreen()),
   ('Categorías', CategoriasScreen()),
   ('Recurrentes', RecurrentesScreen()),
   ('Respaldo', RespaldoScreen()),

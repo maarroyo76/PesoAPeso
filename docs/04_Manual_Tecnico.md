@@ -104,7 +104,7 @@ archivo cifrado sin su clave.
 se migra sola al abrir la app (`onUpgrade` en `app_database.dart`). El
 esquema actual es el v13. Cada migración tiene un test.
 
-**Respaldo.** Desde Ajustes → Respaldo el usuario exporta todo a un archivo
+**Respaldo.** Desde Más → Respaldo el usuario exporta todo a un archivo
 JSON (formato v4) y lo restaura en otro teléfono o tras reinstalar. La
 restauración valida el archivo antes de tocar los datos y acepta respaldos de
 versiones anteriores. El archivo **no está cifrado**, y la app lo advierte.
