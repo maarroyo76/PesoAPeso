@@ -107,13 +107,27 @@ class RecurrentesScreen extends ConsumerWidget {
                 if (fixed.isEmpty)
                   _hint(
                       context,
-                      'No tienes pagos fijos todavía. Se crean desde '
-                      '"Registrar" marcando "Gasto recurrente", y se '
-                      'registran solos cada mes.'),
+                      'El arriendo, el plan del celular, las suscripciones: '
+                      'pagos de monto fijo que se registran solos cada mes, '
+                      'el día que indiques.'),
                 for (final tpl in fixed) ...[
                   tile(tpl),
                   const Divider(height: 1, indent: 20),
                 ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                          foregroundColor: context.colors.ink),
+                      onPressed: () =>
+                          showRecurringEditor(context, ref, categories),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Nuevo pago fijo'),
+                    ),
+                  ),
+                ),
               ],
             );
           },
@@ -150,22 +164,25 @@ class RecurrentesScreen extends ConsumerWidget {
   }
 }
 
-/// Editor de una plantilla recurrente. Público para abrirlo también desde un
-/// gasto generado por ella (I4: "Ver recurrente" en EditTransactionScreen).
+/// Editor de una plantilla recurrente; sin [template], crea un pago fijo
+/// nuevo. Público para abrirlo también desde un gasto generado por ella (I4:
+/// "Ver recurrente" en EditTransactionScreen).
 Future<void> showRecurringEditor(
   BuildContext context,
   WidgetRef ref,
   List<Category> categories, {
-  required RecurringTemplate template,
+  RecurringTemplate? template,
 }) async {
-  categories = selectableCategories(categories, keep: template.categoryId);
-  final amountController =
-      TextEditingController(text: formatAmountInput(template.amount));
-  final noteController = TextEditingController(text: template.note);
-  final dayController =
-      TextEditingController(text: template.dayOfMonth.toString());
-  var selectedCategoryId = template.categoryId;
-  var active = template.active;
+  categories = selectableCategories(categories, keep: template?.categoryId);
+  if (categories.isEmpty) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final amountController = TextEditingController(
+      text: template == null ? '' : formatAmountInput(template.amount));
+  final noteController = TextEditingController(text: template?.note ?? '');
+  final dayController = TextEditingController(
+      text: (template?.dayOfMonth ?? DateTime.now().day).toString());
+  var selectedCategoryId = template?.categoryId ?? categories.first.id;
+  var active = template?.active ?? true;
   String? amountError;
   String? dayError;
 
@@ -174,7 +191,7 @@ Future<void> showRecurringEditor(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AlertDialog(
         backgroundColor: context.colors.paper,
-        title: Text('Editar recurrente',
+        title: Text(template == null ? 'Nuevo pago fijo' : 'Editar recurrente',
             style: TextStyle(fontSize: 16, color: context.colors.ink)),
         content: SingleChildScrollView(
           child: Column(
@@ -198,6 +215,11 @@ Future<void> showRecurringEditor(
                 inputFormatters: dayInputFormatters,
                 decoration: InputDecoration(
                     labelText: 'Día del mes (1-31)',
+                    helperText: template == null
+                        ? 'Se registra solo ese día de cada mes. Si ya pasó '
+                            'este mes, se registra ahora.'
+                        : null,
+                    helperMaxLines: 3,
                     errorText: dayError,
                     border: const UnderlineInputBorder()),
               ),
@@ -206,9 +228,10 @@ Future<void> showRecurringEditor(
                 controller: noteController,
                 maxLength: kMaxNoteLength,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                     labelText: 'Nota (opcional)',
-                    border: UnderlineInputBorder()),
+                    hintText: template == null ? 'ej. Arriendo' : null,
+                    border: const UnderlineInputBorder()),
               ),
               const SizedBox(height: 16),
               Text('Categoría',
@@ -228,16 +251,17 @@ Future<void> showRecurringEditor(
                     .toList(),
               ),
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Activo', style: TextStyle(fontSize: 13)),
-                subtitle: Text('Si lo pausas, deja de generarse cada mes',
-                    style:
-                        TextStyle(fontSize: 11, color: context.colors.inkSoft)),
-                value: active,
-                activeThumbColor: context.colors.green,
-                onChanged: (v) => setDialogState(() => active = v),
-              ),
+              if (template != null)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Activo', style: TextStyle(fontSize: 13)),
+                  subtitle: Text('Si lo pausas, deja de generarse cada mes',
+                      style: TextStyle(
+                          fontSize: 11, color: context.colors.inkSoft)),
+                  value: active,
+                  activeThumbColor: context.colors.green,
+                  onChanged: (v) => setDialogState(() => active = v),
+                ),
             ],
           ),
         ),
@@ -270,14 +294,35 @@ Future<void> showRecurringEditor(
   );
 
   if (save != true) return;
-  await ref.read(recurringTemplatesRepositoryProvider).updateTemplate(
-        template.id,
-        categoryId: selectedCategoryId,
-        amount: parseAmountText(amountController.text)!,
-        note: noteController.text,
-        dayOfMonth: int.parse(dayController.text),
-        active: active,
-      );
+  final repo = ref.read(recurringTemplatesRepositoryProvider);
+  if (template == null) {
+    // Parte "al día" hasta el mes pasado: el de este mes se genera de
+    // inmediato si su día ya llegó, igual que al abrir la app (RF12).
+    final now = DateTime.now();
+    final lastMonth = DateTime(now.year, now.month - 1);
+    final id = await repo.createTemplate(
+      categoryId: selectedCategoryId,
+      amount: parseAmountText(amountController.text)!,
+      note: noteController.text,
+      dayOfMonth: int.parse(dayController.text),
+      initialYearMonth: lastMonth.year * 100 + lastMonth.month,
+    );
+    final generated = await repo.runCatchUp();
+    final registered = generated.any((t) => t.recurringTemplateId == id);
+    messenger.showSnackBar(SnackBar(
+        content: Text(registered
+            ? 'Pago fijo creado. El de este mes ya quedó registrado.'
+            : 'Pago fijo creado. Se registrará solo el día indicado.')));
+    return;
+  }
+  await repo.updateTemplate(
+    template.id,
+    categoryId: selectedCategoryId,
+    amount: parseAmountText(amountController.text)!,
+    note: noteController.text,
+    dayOfMonth: int.parse(dayController.text),
+    active: active,
+  );
 }
 
 class _RecurringTile extends StatelessWidget {

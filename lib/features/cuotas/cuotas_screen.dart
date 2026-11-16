@@ -68,7 +68,7 @@ class CuotasScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   'Aún no tienes compras en cuotas. Para registrar una, en '
-                  'Agregar elige una tarjeta de crédito como método de pago e '
+                  'Registrar elige una tarjeta de crédito como método de pago e '
                   'indica el número de cuotas.',
                   style: TextStyle(fontSize: 13, color: context.colors.inkSoft),
                 ),

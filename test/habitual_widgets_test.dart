@@ -134,4 +134,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Editar gasto habitual'), findsOneWidget);
   });
+
+  testWidgets('Recurrentes permite crear un pago fijo ahí mismo',
+      (tester) async {
+    await pump(tester, const RecurrentesScreen(), templates: const []);
+    await tester.tap(find.text('Nuevo pago fijo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nuevo pago fijo'), findsNWidgets(2));
+    // Al crear no hay nada que pausar.
+    expect(find.text('Activo'), findsNothing);
+
+    // Sin monto no se guarda.
+    await tester.tap(find.text('Guardar'));
+    await tester.pump();
+    expect(find.text('Ingresa un monto mayor a 0'), findsOneWidget);
+  });
 }
