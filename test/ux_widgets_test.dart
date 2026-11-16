@@ -18,6 +18,7 @@ import 'package:peso_a_peso/data/local/app_database.dart';
 import 'package:peso_a_peso/features/ajustes/ajustes_screen.dart';
 import 'package:peso_a_peso/features/estadisticas/estadisticas_screen.dart';
 import 'package:peso_a_peso/features/agregar_gasto/agregar_screen.dart';
+import 'package:peso_a_peso/features/presupuestos/presupuestos_screen.dart';
 import 'package:peso_a_peso/features/resumen/resumen_screen.dart';
 
 void main() {
@@ -53,6 +54,8 @@ void main() {
         // Estadísticas sin gastos es corta: se construyen también sus
         // secciones finales, que leen todos los gastos.
         allTransactionsProvider
+            .overrideWith((ref) => Stream.value(<Transaction>[])),
+        installmentTransactionsProvider
             .overrideWith((ref) => Stream.value(<Transaction>[])),
         categoryBudgetsProvider
             .overrideWith((ref) => Stream.value(<CategoryBudget>[])),
@@ -279,6 +282,32 @@ void main() {
     await tester.pump();
     expect(find.text('Ingresa un monto mayor a 0'), findsNothing);
 
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets('Presupuestos: sin presupuesto no hay rojo y el diálogo guía',
+      (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await tester.pumpWidget(app(const PresupuestosScreen(), db));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sin presupuesto · toca para definirlo'), findsOneWidget);
+    expect(find.textContaining('Excedido'), findsNothing);
+
+    await tester.tap(find.text('Ocio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Presupuesto – Ocio'), findsOneWidget);
+    expect(find.textContaining('desde este mes en adelante'), findsOneWidget);
+
+    // Vacío: avisa en vez de no hacer nada.
+    await tester.tap(find.text('Guardar'));
+    await tester.pump();
+    expect(find.text('Ingresa un monto, o 0 para quitarlo'), findsOneWidget);
+    expect(find.text('Presupuesto – Ocio'), findsOneWidget);
+
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await db.close();
   });

@@ -100,7 +100,12 @@ class PresupuestosScreen extends ConsumerWidget {
         ],
         const _CommittedInstallments(),
         const SizedBox(height: 24),
-        const SectionLabel('Presupuesto por categoría'),
+        const SectionLabel(
+          'Presupuesto por categoría',
+          info: 'El tope de gasto de cada categoría; toca una para '
+              'cambiarlo. No hace falta repartir todo el total: lo que no '
+              'repartas queda de reserva para imprevistos.',
+        ),
         const SizedBox(height: 12),
         // RF53: una archivada solo aparece en un mes donde tuvo gasto o
         // presupuesto, para que ese mes siga cuadrando.
@@ -165,47 +170,77 @@ class PresupuestosScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _showEditTotalDialog(BuildContext context, WidgetRef ref,
-      int currentTotal, DateTime month) async {
-    final controller =
-        TextEditingController(text: formatAmountInput(currentTotal));
-
-    final result = await showDialog<int>(
+  /// Pide un monto de presupuesto. Explica desde cuándo vale el cambio y
+  /// avisa si el campo queda vacío, en vez de no hacer nada al guardar.
+  Future<int?> _askBudget(BuildContext context,
+      {required String title, required int current, required String helper}) {
+    final controller = TextEditingController(
+        text: current > 0 ? formatAmountInput(current) : '');
+    String? error;
+    return showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.colors.paper,
-        title: Text(
-          'Presupuesto total del mes',
-          style: TextStyle(fontSize: 16, color: context.colors.ink),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: amountInputFormatters,
-          decoration: const InputDecoration(
-            prefixText: '\$ ',
-            border: UnderlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancelar',
-                style: TextStyle(color: context.colors.inkSoft)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: context.colors.ink),
-            onPressed: () {
-              final val = parseAmountText(controller.text);
-              if (val != null && val >= 0) Navigator.pop(ctx, val);
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          void submit() {
+            final val = parseAmountText(controller.text);
+            if (val == null || val < 0) {
+              setDialogState(
+                  () => error = 'Ingresa un monto, o 0 para quitarlo');
+              return;
+            }
+            Navigator.pop(ctx, val);
+          }
+
+          return AlertDialog(
+            backgroundColor: context.colors.paper,
+            title: Text(title,
+                style: TextStyle(fontSize: 16, color: context.colors.ink)),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: amountInputFormatters,
+              onSubmitted: (_) => submit(),
+              onChanged: (_) {
+                if (error != null) setDialogState(() => error = null);
+              },
+              decoration: InputDecoration(
+                prefixText: '\$ ',
+                hintText: '0',
+                helperText: helper,
+                helperMaxLines: 4,
+                errorText: error,
+                border: const UnderlineInputBorder(),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Cancelar',
+                    style: TextStyle(color: context.colors.inkSoft)),
+              ),
+              FilledButton(
+                style:
+                    FilledButton.styleFrom(backgroundColor: context.colors.ink),
+                onPressed: submit,
+                child: const Text('Guardar'),
+              ),
+            ],
+          );
+        },
       ),
     );
+  }
 
+  Future<void> _showEditTotalDialog(BuildContext context, WidgetRef ref,
+      int currentTotal, DateTime month) async {
+    final result = await _askBudget(
+      context,
+      title: 'Presupuesto total del mes',
+      current: currentTotal,
+      helper: 'Lo máximo que quieres gastar en el mes, sumando todo. Vale '
+          'desde este mes en adelante, hasta que lo cambies.',
+    );
     if (result != null) {
       await ref
           .read(categoriesRepositoryProvider)
@@ -215,45 +250,13 @@ class PresupuestosScreen extends ConsumerWidget {
 
   Future<void> _showEditDialog(BuildContext context, WidgetRef ref,
       Category category, int currentBudget, DateTime month) async {
-    final controller =
-        TextEditingController(text: formatAmountInput(currentBudget));
-
-    final result = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.colors.paper,
-        title: Text(
-          'Presupuesto – ${category.name}',
-          style: TextStyle(fontSize: 16, color: context.colors.ink),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: amountInputFormatters,
-          decoration: const InputDecoration(
-            prefixText: '\$ ',
-            border: UnderlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancelar',
-                style: TextStyle(color: context.colors.inkSoft)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: context.colors.ink),
-            onPressed: () {
-              final val = parseAmountText(controller.text);
-              if (val != null && val >= 0) Navigator.pop(ctx, val);
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
+    final result = await _askBudget(
+      context,
+      title: 'Presupuesto – ${category.name}',
+      current: currentBudget,
+      helper: 'El tope de esta categoría. Vale desde este mes en adelante, '
+          'hasta que lo cambies.',
     );
-
     if (result != null) {
       await ref
           .read(categoriesRepositoryProvider)
@@ -384,13 +387,15 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                'Asignado a categorías: ${currencyFmt.format(assignedToCategories)}',
+                'Repartido entre categorías: ${currencyFmt.format(assignedToCategories)}',
                 style: TextStyle(fontSize: 11, color: context.colors.inkSoft),
               ),
               Text(
                 overAllocated
-                    ? 'Sobre-asignado en ${currencyFmt.format(-reserve)}: las categorías suman más que el total.'
-                    : 'Reserva sin asignar: ${currencyFmt.format(reserve)}',
+                    ? 'Las categorías suman ${currencyFmt.format(-reserve)} más que el total.'
+                    : totalBudget == 0
+                        ? 'Aún no defines un presupuesto total: toca aquí.'
+                        : 'Sin repartir: ${currencyFmt.format(reserve)} (queda de reserva)',
                 style: TextStyle(
                     fontSize: 11,
                     fontWeight:
