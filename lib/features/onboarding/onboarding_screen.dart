@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/category_icons.dart';
 import '../../core/utils/amount_input.dart';
 import '../../core/utils/formatting.dart';
+import '../../core/utils/weekly_review.dart';
 import '../../core/widgets/load_error.dart';
 import '../../data/local/app_database.dart';
 import '../../data/repositories/backup_repository.dart';
@@ -76,7 +77,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// un respaldo ya conoce la app y no la necesita.
   Future<void> _finish({bool guide = true}) async {
     final settings = ref.read(settingsRepositoryProvider);
-    if (guide) await settings.set(kFirstStepsKey, kFirstStepsPending);
+    if (guide) {
+      await settings.set(kFirstStepsKey, kFirstStepsPending);
+      // La revisión "¿Valió la pena?" espera su primer período completo: no
+      // se propone el mismo día en que el usuario anota su primer gasto.
+      await settings.set(
+          kWeeklyReviewSettingKey, reviewDateKey(DateTime.now()));
+    }
     await settings.set(kOnboardingCompletedKey, 'true');
     widget.onDone();
   }

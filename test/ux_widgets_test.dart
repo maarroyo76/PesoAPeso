@@ -57,6 +57,8 @@ void main() {
             .overrideWith((ref) => Stream.value(<Transaction>[])),
         installmentTransactionsProvider
             .overrideWith((ref) => Stream.value(<Transaction>[])),
+        installmentPlansProvider
+            .overrideWith((ref) => Stream.value(<InstallmentPlan>[])),
         categoryBudgetsProvider
             .overrideWith((ref) => Stream.value(<CategoryBudget>[])),
         monthlyBudgetsProvider
@@ -314,7 +316,11 @@ void main() {
 
   testWidgets('"Más" muestra cada sección con su nombre (UX05)',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: AjustesScreen()));
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await tester.pumpWidget(app(const AjustesScreen(), db));
+    await tester.pumpAndSettle();
+    // Sin tarjeta de crédito ni compras en cuotas, esa entrada no aparece.
+    expect(find.text('Compras en cuotas'), findsNothing);
     expect(find.text('HERRAMIENTAS'), findsOneWidget);
     expect(find.text('CONFIGURACIÓN'), findsOneWidget);
     expect(find.text('Simular una compra'), findsOneWidget);
@@ -323,5 +329,7 @@ void main() {
     // La lista es más larga que la pantalla del test.
     await tester.scrollUntilVisible(find.text('Respaldo'), 200);
     expect(find.text('Respaldo'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
   });
 }

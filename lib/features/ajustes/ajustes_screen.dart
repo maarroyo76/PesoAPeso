@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/local/app_database.dart';
 import '../../core/widgets/section_label.dart';
 import '../categorias/categorias_screen.dart';
 import '../cuotas/cuotas_screen.dart';
@@ -15,62 +18,72 @@ import '../simulador/simulador_screen.dart';
 /// porque la mitad son herramientas de uso frecuente —simular una compra, la
 /// lista de espera, las cuotas, los recurrentes— que nadie busca en una
 /// pantalla de configuración.
-class AjustesScreen extends StatelessWidget {
+class AjustesScreen extends ConsumerWidget {
   const AjustesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Las cuotas solo tienen sentido con una tarjeta de crédito o con alguna
+    // compra en cuotas ya registrada; antes de eso, la entrada solo confunde.
+    final hasCredit =
+        (ref.watch(paymentMethodsProvider).valueOrNull ?? const [])
+            .any((m) => m.kind == kPaymentKindCredit);
+    final hasPlans =
+        ref.watch(installmentPlansProvider).valueOrNull?.isNotEmpty ?? false;
+    final showInstallments = hasCredit || hasPlans;
     return Scaffold(
       backgroundColor: context.colors.paper,
       appBar: AppBar(title: const Text('Más')),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        children: const [
-          _GroupLabel('Herramientas'),
-          _SettingsTile(
+        children: [
+          const _GroupLabel('Herramientas'),
+          const _SettingsTile(
             icon: Icons.calculate_outlined,
             title: 'Simular una compra',
             subtitle: 'Mira cómo quedan tus próximos meses antes de comprar',
             screen: SimuladorScreen(),
           ),
-          Divider(height: 1, indent: 72),
-          _SettingsTile(
+          const Divider(height: 1, indent: 72),
+          const _SettingsTile(
             icon: Icons.hourglass_empty,
             title: 'Lista de espera',
             subtitle: 'Compras que decidiste pensar antes de hacer',
             screen: ListaEsperaScreen(),
           ),
-          Divider(height: 1, indent: 72),
-          _SettingsTile(
+          const Divider(height: 1, indent: 72),
+          const _SettingsTile(
             icon: Icons.event_repeat_outlined,
             title: 'Gastos recurrentes',
             subtitle: 'Arriendo, suscripciones y otros pagos mensuales',
             screen: RecurrentesScreen(),
           ),
-          Divider(height: 1, indent: 72),
-          _SettingsTile(
-            icon: Icons.calendar_view_month_outlined,
-            title: 'Compras en cuotas',
-            subtitle: 'Cuotas pagadas y pendientes de cada compra',
-            screen: CuotasScreen(),
-          ),
-          SizedBox(height: 16),
-          _GroupLabel('Configuración'),
-          _SettingsTile(
+          if (showInstallments) ...const [
+            Divider(height: 1, indent: 72),
+            _SettingsTile(
+              icon: Icons.calendar_view_month_outlined,
+              title: 'Compras en cuotas',
+              subtitle: 'Cuotas pagadas y pendientes de cada compra',
+              screen: CuotasScreen(),
+            ),
+          ],
+          const SizedBox(height: 16),
+          const _GroupLabel('Configuración'),
+          const _SettingsTile(
             icon: Icons.sell_outlined,
             title: 'Categorías',
             subtitle: 'Crear, editar y elegir ícono y color',
             screen: CategoriasScreen(),
           ),
-          Divider(height: 1, indent: 72),
-          _SettingsTile(
+          const Divider(height: 1, indent: 72),
+          const _SettingsTile(
             icon: Icons.credit_card,
             title: 'Métodos de pago',
             subtitle: 'Efectivo, débito y tarjetas de crédito',
             screen: PaymentMethodsScreen(),
           ),
-          Divider(height: 1, indent: 72),
-          _SettingsTile(
+          const Divider(height: 1, indent: 72),
+          const _SettingsTile(
             icon: Icons.backup_outlined,
             title: 'Respaldo',
             subtitle: 'Guardar o restaurar tus datos en un archivo',
