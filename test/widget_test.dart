@@ -66,6 +66,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tu primer gasto'), findsOneWidget);
+    // Formulario compacto: sin fecha, método de pago ni recurrencia.
+    expect(find.text('Pagado con'), findsNothing);
+    expect(find.text('Fecha'), findsNothing);
+    expect(find.text('Gasto recurrente'), findsNothing);
     await tester.tap(find.text('Lo hago después'));
     await tester.pumpAndSettle();
 

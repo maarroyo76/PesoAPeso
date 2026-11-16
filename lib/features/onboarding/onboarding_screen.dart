@@ -289,10 +289,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   children: [
                     const _Hint(
                         'Así registras cada gasto: el monto, la categoría '
-                        'y listo. Anota algo que hayas pagado hoy.'),
+                        'y listo. Anota algo que hayas pagado hoy; después '
+                        'podrás indicar la fecha y con qué pagaste.'),
                     const SizedBox(height: 16),
                     ExpenseForm(
                       focusAmount: true,
+                      compact: true,
                       onSubmit: ({
                         required categoryId,
                         required amount,

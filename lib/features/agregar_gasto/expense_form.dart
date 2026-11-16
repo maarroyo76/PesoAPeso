@@ -56,6 +56,7 @@ class ExpenseForm extends ConsumerStatefulWidget {
     this.initialPaymentMethodId,
     this.isEditing = false,
     this.focusAmount = false,
+    this.compact = false,
     required this.onSubmit,
     this.onSaved,
     this.onRegistered,
@@ -76,6 +77,11 @@ class ExpenseForm extends ConsumerStatefulWidget {
   /// AgregarScreen lo activa al entrar a su pestaña y lo desactiva al salir,
   /// porque vive en un IndexedStack y se construye aunque no esté visible.
   final bool focusAmount;
+
+  /// Solo monto, categoría y nota: el primer gasto del recorrido inicial,
+  /// donde fecha, método de pago, cuotas y recurrencia distraen (y "Agregar
+  /// un método de pago" sacaría al usuario del recorrido).
+  final bool compact;
 
   final ExpenseFormSubmit onSubmit;
 
@@ -281,7 +287,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   /// RF34: las cuotas solo se ofrecen al registrar un gasto nuevo con un
   /// método de crédito.
   bool get _installmentsEnabled {
-    if (widget.isEditing) return false;
+    if (widget.isEditing || widget.compact) return false;
     final id = _validPaymentMethodId();
     final methods = ref.read(paymentMethodsProvider).valueOrNull ?? const [];
     return methods.any((m) => m.id == id && m.kind == kPaymentKindCredit);
@@ -461,52 +467,55 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                       ))
                   .toList(),
             ),
-            const SizedBox(height: 16),
-            Text('Fecha', style: _labelStyle),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: _pickDate,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                // Al menos 48 px de alto: área táctil mínima de Android.
-                constraints: const BoxConstraints(minHeight: 48),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  border: Border.all(color: context.colors.rule),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.calendar_today_outlined,
-                        size: 16, color: context.colors.inkSoft),
-                    const SizedBox(width: 10),
-                    Text(
-                      _formatSelectedDate(),
-                      style: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w500),
-                    ),
-                    const Spacer(),
-                    Icon(Icons.chevron_right,
-                        size: 16, color: context.colors.inkSoft),
-                  ],
+            // Compacto: solo monto, categoría y nota.
+            if (!widget.compact) ...[
+              const SizedBox(height: 16),
+              Text('Fecha', style: _labelStyle),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: _pickDate,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  // Al menos 48 px de alto: área táctil mínima de Android.
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: context.colors.rule),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.calendar_today_outlined,
+                          size: 16, color: context.colors.inkSoft),
+                      const SizedBox(width: 10),
+                      Text(
+                        _formatSelectedDate(),
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
+                      const Spacer(),
+                      Icon(Icons.chevron_right,
+                          size: 16, color: context.colors.inkSoft),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text('Pagado con', style: _labelStyle),
-            const SizedBox(height: 8),
-            PaymentMethodPicker(
-              selectedId: _selectedPaymentMethodId,
-              onSelected: (id) => setState(() {
-                _selectedPaymentMethodId = id;
-                _userPickedPaymentMethod = true;
-              }),
-            ),
-            ..._billingPeriodHint(),
-            if (_installmentsEnabled) ...[
-              const SizedBox(height: 12),
-              _installmentsField(),
+              const SizedBox(height: 16),
+              Text('Pagado con', style: _labelStyle),
+              const SizedBox(height: 8),
+              PaymentMethodPicker(
+                selectedId: _selectedPaymentMethodId,
+                onSelected: (id) => setState(() {
+                  _selectedPaymentMethodId = id;
+                  _userPickedPaymentMethod = true;
+                }),
+              ),
+              ..._billingPeriodHint(),
+              if (_installmentsEnabled) ...[
+                const SizedBox(height: 12),
+                _installmentsField(),
+              ],
             ],
             const SizedBox(height: 16),
             Text('Nota (opcional)', style: _labelStyle),
@@ -526,7 +535,9 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
             // plantillas se administran en "Gastos recurrentes".
             // Una compra en cuotas ya genera sus gastos de los meses
             // siguientes; no puede ser además recurrente.
-            if (!widget.isEditing && _installmentChoice() == null) ...[
+            if (!widget.isEditing &&
+                !widget.compact &&
+                _installmentChoice() == null) ...[
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Gasto recurrente',
