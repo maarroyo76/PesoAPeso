@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/amount_input.dart';
 import '../../core/utils/formatting.dart';
 import '../../core/widgets/ledger_paper.dart';
+import '../../core/widgets/gesture_tip.dart';
 import '../../core/widgets/section_label.dart';
 import '../../core/widgets/load_error.dart';
 import '../../core/widgets/undo_snack_bar.dart';
@@ -202,24 +203,25 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
                     : Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: quickAdds
-                            .map((qa) => _QuickAddChip(
-                                  quickAdd: qa,
-                                  onTap: () async {
-                                    final amount =
-                                        await _resolveQuickAddAmount(qa);
-                                    if (amount <= 0 && qa.mode == 'percent') {
-                                      _showError(
-                                          'Define primero el presupuesto total del mes en Presupuestos.');
-                                      return;
-                                    }
-                                    await _contribute(amount);
-                                  },
-                                  onLongPress: () => _showQuickAddEditor(
-                                      context,
-                                      quickAdd: qa),
-                                ))
-                            .toList(),
+                        children: [
+                          for (final qa in quickAdds)
+                            _QuickAddChip(
+                              quickAdd: qa,
+                              onTap: () async {
+                                final amount = await _resolveQuickAddAmount(qa);
+                                if (amount <= 0 && qa.mode == 'percent') {
+                                  _showError(
+                                      'Define primero el presupuesto total del mes en Presupuestos.');
+                                  return;
+                                }
+                                await _contribute(amount);
+                              },
+                              onLongPress: () =>
+                                  _showQuickAddEditor(context, quickAdd: qa),
+                            ),
+                          const GestureTip('Un toque aporta ese monto. Mantén '
+                              'presionado un acceso para editarlo.'),
+                        ],
                       ),
               ),
               const SizedBox(height: 20),
@@ -274,12 +276,16 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
                         style: TextStyle(
                             fontSize: 12, color: context.colors.inkSoft))
                     : Column(
-                        children: contributions
-                            .map((c) => _ContributionTile(
-                                  contribution: c,
-                                  onDelete: () => _deleteContribution(c),
-                                ))
-                            .toList(),
+                        children: [
+                          for (final c in contributions)
+                            _ContributionTile(
+                              contribution: c,
+                              onDelete: () => _deleteContribution(c),
+                            ),
+                          const SizedBox(height: 8),
+                          const GestureTip('Desliza un aporte hacia la '
+                              'izquierda para eliminarlo.'),
+                        ],
                       ),
               ),
             ],

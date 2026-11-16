@@ -10,6 +10,7 @@ import '../../core/utils/amount_input.dart';
 import '../../core/utils/formatting.dart';
 import '../../core/utils/habitual.dart';
 import '../../core/widgets/load_error.dart';
+import '../../core/widgets/gesture_tip.dart';
 import '../../core/widgets/section_label.dart';
 import '../../core/widgets/undo_snack_bar.dart';
 import '../../data/local/app_database.dart';
@@ -61,6 +62,13 @@ class RecurrentesScreen extends ConsumerWidget {
             return ListView(
               padding: const EdgeInsets.symmetric(vertical: 16),
               children: [
+                if (templates.isNotEmpty) ...[
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
+                    child: GestureTip('Toca un gasto para editarlo o pausarlo; '
+                        'deslízalo hacia la izquierda para eliminarlo.'),
+                  ),
+                ],
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20),
                   child: SectionLabel('Gastos habituales'),

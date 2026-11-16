@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/amount_input.dart';
 import '../../core/utils/budget_alert.dart';
 import '../../core/utils/formatting.dart';
+import '../../core/widgets/gesture_tip.dart';
 import '../../core/widgets/section_label.dart';
 import '../../core/widgets/undo_snack_bar.dart';
 import '../../core/widgets/load_error.dart';
@@ -200,86 +201,102 @@ class AgregarScreen extends ConsumerWidget {
     final quickTemplatesAsync = ref.watch(quickExpenseTemplatesProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
 
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Flexible(child: SectionLabel('Registro rápido')),
-            // IconButton y no un InkWell sobre el ícono: área táctil de 48 px.
-            IconButton(
-              tooltip: 'Nuevo acceso rápido',
-              iconSize: 18,
-              color: context.colors.inkSoft,
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: () {
-                final categories = categoriesAsync.valueOrNull ?? const [];
-                if (categories.isEmpty) return;
-                _showQuickTemplateEditor(context, ref, categories);
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        quickTemplatesAsync.when(
-          loading: () => const SizedBox(
-              height: 64, child: Center(child: CircularProgressIndicator())),
-          error: (e, _) => LoadError(e, compact: true),
-          data: (templates) {
-            // RF53: los accesos de una categoría archivada no se ofrecen.
-            final archived = {
-              for (final c in categoriesAsync.valueOrNull ?? const <Category>[])
-                if (c.archived) c.id
-            };
-            templates = templates
-                .where((t) => !archived.contains(t.categoryId))
-                .toList();
-            if (templates.isEmpty) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'Sin accesos rápidos todavía. Toca "+" para crear uno.',
-                  style: TextStyle(color: context.colors.inkSoft, fontSize: 12),
-                ),
-              );
-            }
-            // UX07: la fila crece con la letra del sistema (64 px al 100%).
-            final textScale =
-                MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
-            final chips = SizedBox(
-              height: 20 + 44 * textScale,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: templates.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, i) {
-                  final qa = templates[i];
-                  return _QuickAddChip(
-                    template: qa,
-                    onTap: () => _handleQuickAdd(context, ref, qa),
-                    onLongPress: () {
-                      final categories =
-                          categoriesAsync.valueOrNull ?? const [];
-                      if (categories.isEmpty) return;
-                      _showQuickTemplateEditor(context, ref, categories,
-                          template: qa);
-                    },
-                  );
-                },
-              ),
-            );
-            // RF45: con un acceso de bip!, recordar que conviene anotar las
-            // cargas de la tarjeta y no cada viaje.
-            final hasBip =
-                templates.any((t) => t.label.toLowerCase().contains('bip'));
-            if (!hasBip) return chips;
+    void newQuickTemplate() {
+      final categories = categoriesAsync.valueOrNull ?? const [];
+      if (categories.isEmpty) return;
+      _showQuickTemplateEditor(context, ref, categories);
+    }
+
+    // RF53: los accesos de una categoría archivada no se ofrecen.
+    final archived = {
+      for (final c in categoriesAsync.valueOrNull ?? const <Category>[])
+        if (c.archived) c.id
+    };
+    final hasQuick = (quickTemplatesAsync.valueOrNull ?? const [])
+        .any((t) => !archived.contains(t.categoryId));
+
+    final quickSection = <Widget>[
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Flexible(child: SectionLabel('Registro rápido')),
+          // IconButton y no un InkWell sobre el ícono: área táctil de 48 px.
+          IconButton(
+            tooltip: 'Nuevo acceso rápido',
+            iconSize: 18,
+            color: context.colors.inkSoft,
+            icon: const Icon(Icons.add_circle_outline),
+            onPressed: newQuickTemplate,
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      quickTemplatesAsync.when(
+        loading: () => const SizedBox(
+            height: 64, child: Center(child: CircularProgressIndicator())),
+        error: (e, _) => LoadError(e, compact: true),
+        data: (templates) {
+          templates =
+              templates.where((t) => !archived.contains(t.categoryId)).toList();
+          if (templates.isEmpty) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                chips,
+                Text(
+                  'Guarda aquí los gastos que repites —el café, la micro, '
+                  'el almuerzo— para anotarlos con un solo toque.',
+                  style: TextStyle(color: context.colors.inkSoft, fontSize: 13),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.colors.ink,
+                    padding: EdgeInsets.zero,
+                  ),
+                  onPressed: newQuickTemplate,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Crear acceso rápido'),
+                ),
+              ],
+            );
+          }
+          // UX07: la fila crece con la letra del sistema (64 px al 100%).
+          final textScale =
+              MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
+          final chips = SizedBox(
+            height: 20 + 44 * textScale,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: templates.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final qa = templates[i];
+                return _QuickAddChip(
+                  template: qa,
+                  onTap: () => _handleQuickAdd(context, ref, qa),
+                  onLongPress: () {
+                    final categories = categoriesAsync.valueOrNull ?? const [];
+                    if (categories.isEmpty) return;
+                    _showQuickTemplateEditor(context, ref, categories,
+                        template: qa);
+                  },
+                );
+              },
+            ),
+          );
+          // RF45: con un acceso de bip!, recordar que conviene anotar las
+          // cargas de la tarjeta y no cada viaje.
+          final hasBip =
+              templates.any((t) => t.label.toLowerCase().contains('bip'));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              chips,
+              const SizedBox(height: 6),
+              // Mantener presionado no se ve: se dice.
+              const GestureTip('Un toque registra el gasto. Mantén '
+                  'presionado un acceso para editarlo.'),
+              if (hasBip) ...[
                 const SizedBox(height: 6),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -298,91 +315,104 @@ class AgregarScreen extends ConsumerWidget {
                   ],
                 ),
               ],
-            );
-          },
-        ),
-        const Divider(height: 32),
-        const SectionLabel('Gasto manual'),
-        const SizedBox(height: 12),
-        ExpenseForm(
-          focusAmount: active,
-          onRegistered: onRegistered,
-          onSubmit: ({
-            required categoryId,
-            required amount,
-            required date,
-            required note,
-            required recurring,
-            required paymentMethodId,
-            required installments,
-          }) async {
-            // RF34: una compra en cuotas genera todas sus cuotas de una vez;
-            // deshacer la elimina completa.
-            if (installments != null && paymentMethodId != null) {
-              final repo = ref.read(installmentsRepositoryProvider);
-              final planId = await repo.createPlan(
-                paymentMethodId: paymentMethodId,
-                categoryId: categoryId,
-                note: note,
-                totalAmount: installments.totalFor(amount),
-                count: installments.count,
-                purchaseDate: date,
-              );
-              if (context.mounted) {
-                final alerts = await checkBudgetAlerts(ref,
-                    categoryId: categoryId, date: date);
-                if (context.mounted) showBudgetAlertBanner(context, alerts);
-              }
-              return () => repo.deletePlan(planId);
-            }
-            final txRepo = ref.read(transactionsRepositoryProvider);
-            final templatesRepo =
-                ref.read(recurringTemplatesRepositoryProvider);
-            // RF12: además de registrar el gasto de hoy, crea la plantilla
-            // que el catch-up usará los meses siguientes. Se crea primero
-            // para que este gasto también quede enlazado a ella (I4).
-            final templateId = recurring
-                ? await templatesRepo.createTemplate(
-                    categoryId: categoryId,
-                    amount: amount,
-                    note: note,
-                    dayOfMonth: date.day,
-                    initialYearMonth: date.year * 100 + date.month,
-                  )
-                : null;
-            final id = await txRepo.addTransaction(
-              categoryId: categoryId,
-              amount: amount,
-              date: date,
-              note: note,
-              isRecurring: recurring,
-              recurringTemplateId: templateId,
-              paymentMethodId: paymentMethodId,
-            );
-            Future<void> undo() async {
-              await txRepo.deleteTransaction(id);
-              if (templateId != null) {
-                await templatesRepo.deleteTemplate(templateId);
-              }
-            }
+            ],
+          );
+        },
+      ),
+    ];
 
-            if (!context.mounted) return undo;
-            // RF18/RF55: aviso inmediato en pantalla si este gasto deja la
-            // categoría o el presupuesto total en 80% o más.
-            final alerts = await checkBudgetAlerts(ref,
-                categoryId: categoryId, date: date);
-            if (!context.mounted) return undo;
-            showBudgetAlertBanner(context, alerts);
-            // RF56: si este gasto se repite, ofrecer un acceso rápido. Va al
-            // final: su aviso debe quedar en cola detrás del de "Deshacer",
-            // que el formulario muestra apenas esto termina.
-            if (!recurring) {
-              await suggestQuickAccessIfRepeated(
-                  ref, ScaffoldMessenger.of(context), id);
+    final manualSection = <Widget>[
+      const SectionLabel('Gasto manual'),
+      const SizedBox(height: 12),
+      ExpenseForm(
+        focusAmount: active,
+        onRegistered: onRegistered,
+        onSubmit: ({
+          required categoryId,
+          required amount,
+          required date,
+          required note,
+          required recurring,
+          required paymentMethodId,
+          required installments,
+        }) async {
+          // RF34: una compra en cuotas genera todas sus cuotas de una vez;
+          // deshacer la elimina completa.
+          if (installments != null && paymentMethodId != null) {
+            final repo = ref.read(installmentsRepositoryProvider);
+            final planId = await repo.createPlan(
+              paymentMethodId: paymentMethodId,
+              categoryId: categoryId,
+              note: note,
+              totalAmount: installments.totalFor(amount),
+              count: installments.count,
+              purchaseDate: date,
+            );
+            if (context.mounted) {
+              final alerts = await checkBudgetAlerts(ref,
+                  categoryId: categoryId, date: date);
+              if (context.mounted) showBudgetAlertBanner(context, alerts);
             }
-            return undo;
-          },
-        ),
+            return () => repo.deletePlan(planId);
+          }
+          final txRepo = ref.read(transactionsRepositoryProvider);
+          final templatesRepo = ref.read(recurringTemplatesRepositoryProvider);
+          // RF12: además de registrar el gasto de hoy, crea la plantilla
+          // que el catch-up usará los meses siguientes. Se crea primero
+          // para que este gasto también quede enlazado a ella (I4).
+          final templateId = recurring
+              ? await templatesRepo.createTemplate(
+                  categoryId: categoryId,
+                  amount: amount,
+                  note: note,
+                  dayOfMonth: date.day,
+                  initialYearMonth: date.year * 100 + date.month,
+                )
+              : null;
+          final id = await txRepo.addTransaction(
+            categoryId: categoryId,
+            amount: amount,
+            date: date,
+            note: note,
+            isRecurring: recurring,
+            recurringTemplateId: templateId,
+            paymentMethodId: paymentMethodId,
+          );
+          Future<void> undo() async {
+            await txRepo.deleteTransaction(id);
+            if (templateId != null) {
+              await templatesRepo.deleteTemplate(templateId);
+            }
+          }
+
+          if (!context.mounted) return undo;
+          // RF18/RF55: aviso inmediato en pantalla si este gasto deja la
+          // categoría o el presupuesto total en 80% o más.
+          final alerts =
+              await checkBudgetAlerts(ref, categoryId: categoryId, date: date);
+          if (!context.mounted) return undo;
+          showBudgetAlertBanner(context, alerts);
+          // RF56: si este gasto se repite, ofrecer un acceso rápido. Va al
+          // final: su aviso debe quedar en cola detrás del de "Deshacer",
+          // que el formulario muestra apenas esto termina.
+          if (!recurring) {
+            await suggestQuickAccessIfRepeated(
+                ref, ScaffoldMessenger.of(context), id);
+          }
+          return undo;
+        },
+      ),
+    ];
+
+    // Sin accesos rápidos (lo normal al empezar), el formulario va primero:
+    // abrir la hoja con una sección vacía arriba desorienta.
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        ...(hasQuick ? quickSection : manualSection),
+        const Divider(height: 32),
+        ...(hasQuick ? manualSection : quickSection),
       ],
     );
   }

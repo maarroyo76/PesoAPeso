@@ -7,6 +7,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/category_icons.dart';
 import '../../core/utils/formatting.dart';
+import '../../core/widgets/gesture_tip.dart';
 import '../../core/widgets/undo_snack_bar.dart';
 import '../../data/local/app_database.dart';
 import '../agregar_gasto/edit_transaction_screen.dart';
@@ -125,6 +126,12 @@ class TransactionDetailSheet extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 1),
+              if (transactions.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  child: GestureTip('Toca un gasto para editarlo; deslízalo '
+                      'hacia la izquierda para eliminarlo.'),
+                ),
               // List
               Expanded(
                 child: transactions.isEmpty
