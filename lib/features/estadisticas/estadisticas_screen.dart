@@ -12,6 +12,7 @@ import '../../core/widgets/month_selector.dart';
 import '../../core/widgets/month_swipe.dart';
 import '../../core/widgets/section_label.dart';
 import '../../core/widgets/load_error.dart';
+import '../agregar_gasto/agregar_screen.dart' show showRegisterSheet;
 import '../../data/local/app_database.dart';
 import 'fixed_cost_section.dart';
 import 'payment_stats_section.dart';
@@ -143,6 +144,9 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
     final daysElapsed =
         isCurrentCalendarMonth ? now.day : _daysInMonth(months.last);
     final daysInMonth = _daysInMonth(months.last);
+    final hasHistory = months.any((m) =>
+        ref.watch(monthTransactionsProvider(m)).valueOrNull?.isNotEmpty ??
+        false);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
@@ -154,29 +158,40 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
           onToday: _isCurrentMonth ? null : _goToCurrentMonth,
         ),
         const SizedBox(height: 20),
-        SectionLabel(
-          isCurrentCalendarMonth ? 'Mes actual' : 'Resumen del mes',
-          info: 'Cifras rápidas del mes que estás viendo. Toca o pasa el '
-              'mouse sobre cada recuadro para saber qué significa.',
-        ),
-        const SizedBox(height: 16),
-        MonthSwipe(
-          month: _month,
-          onPrev: _prev,
-          onNext: _isCurrentMonth ? null : _next,
-          child: _InsightGrid(
-            totalSpent: totalCurrentMonth,
-            daysElapsed: daysElapsed,
-            daysInMonth: daysInMonth,
-            recurringSpent: recurringSpent,
-            variableSpent: variableSpent,
-            isCurrentMonth: isCurrentCalendarMonth,
+        // Un mes sin gastos muestra una sola invitación, no una pantalla de
+        // ceros y secciones vacías.
+        if (txCurrent.isEmpty) ...[
+          MonthSwipe(
+            month: _month,
+            onPrev: _prev,
+            onNext: _isCurrentMonth ? null : _next,
+            child: _EmptyMonth(
+              onAdd: isCurrentCalendarMonth
+                  ? () => showRegisterSheet(context)
+                  : null,
+            ),
           ),
-        ),
-        const SizedBox(height: 24),
-        if (activeCats.isEmpty)
-          _EmptyCard()
-        else ...[
+        ] else ...[
+          SectionLabel(
+            isCurrentCalendarMonth ? 'Mes actual' : 'Resumen del mes',
+            info: 'Cifras rápidas del mes que estás viendo. Toca o pasa el '
+                'mouse sobre cada recuadro para saber qué significa.',
+          ),
+          const SizedBox(height: 16),
+          MonthSwipe(
+            month: _month,
+            onPrev: _prev,
+            onNext: _isCurrentMonth ? null : _next,
+            child: _InsightGrid(
+              totalSpent: totalCurrentMonth,
+              daysElapsed: daysElapsed,
+              daysInMonth: daysInMonth,
+              recurringSpent: recurringSpent,
+              variableSpent: variableSpent,
+              isCurrentMonth: isCurrentCalendarMonth,
+            ),
+          ),
+          const SizedBox(height: 24),
           const SectionLabel(
             'Gasto por categoría',
             info: 'Cómo se reparte tu gasto del mes entre categorías. Toca '
@@ -198,48 +213,54 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
             totalSpent: totalCurrentMonth,
             touchedIndex: _touchedIndex,
           ),
+          // Sin mes anterior no hay con qué comparar.
+          if (txPrev.isNotEmpty) ...[
+            const SizedBox(height: 32),
+            const SectionLabel(
+              'Variación vs. mes anterior',
+              info: 'Compara lo gastado en cada categoría con el mes anterior. '
+                  'Una flecha hacia arriba significa que gastaste más; hacia '
+                  'abajo, que gastaste menos.',
+            ),
+            const SizedBox(height: 12),
+            _CategoryDeltaSection(
+              categories: categories,
+              spentByCategory: spentByCategory,
+              prevSpentByCategory: prevSpentByCategory,
+            ),
+          ],
+          const SizedBox(height: 32),
+          const SectionLabel(
+            'Gasto por día de la semana',
+            info: 'Suma de lo gastado cada día de la semana durante este mes '
+                '(L = lunes … D = domingo). Sirve para ver qué días pesan más '
+                'en tu bolsillo.',
+          ),
+          const SizedBox(height: 16),
+          _WeekdaySection(transactions: txCurrent),
+          const SizedBox(height: 32),
+          const SectionLabel(
+            'Mayores gastos del mes',
+            info: 'Los 5 gastos individuales más altos del mes, de mayor a '
+                'menor.',
+          ),
+          const SizedBox(height: 12),
+          _TopTransactionsSection(
+            transactions: txCurrent,
+            categoriesById: categoriesById,
+          ),
         ],
-        const SizedBox(height: 32),
-        const SectionLabel(
-          'Variación vs. mes anterior',
-          info: 'Compara lo gastado en cada categoría con el mes anterior. '
-              'Una flecha hacia arriba significa que gastaste más; hacia '
-              'abajo, que gastaste menos.',
-        ),
-        const SizedBox(height: 12),
-        _CategoryDeltaSection(
-          categories: categories,
-          spentByCategory: spentByCategory,
-          prevSpentByCategory: prevSpentByCategory,
-        ),
-        const SizedBox(height: 32),
-        const SectionLabel(
-          'Gasto por día de la semana',
-          info: 'Suma de lo gastado cada día de la semana durante este mes '
-              '(L = lunes … D = domingo). Sirve para ver qué días pesan más '
-              'en tu bolsillo.',
-        ),
-        const SizedBox(height: 16),
-        _WeekdaySection(transactions: txCurrent),
-        const SizedBox(height: 32),
-        const SectionLabel(
-          'Mayores gastos del mes',
-          info: 'Los 5 gastos individuales más altos del mes, de mayor a '
-              'menor.',
-        ),
-        const SizedBox(height: 12),
-        _TopTransactionsSection(
-          transactions: txCurrent,
-          categoriesById: categoriesById,
-        ),
-        const SizedBox(height: 32),
-        const SectionLabel(
-          'Últimos 6 meses',
-          info: 'Gasto total de cada uno de los 6 meses que terminan en el '
-              'mes que estás viendo. Toca una barra para ver su monto.',
-        ),
-        const SizedBox(height: 16),
-        _MonthBarsSection(months: months),
+        // El gráfico de tendencia necesita al menos un mes con gastos.
+        if (hasHistory) ...[
+          const SizedBox(height: 32),
+          const SectionLabel(
+            'Últimos 6 meses',
+            info: 'Gasto total de cada uno de los 6 meses que terminan en el '
+                'mes que estás viendo. Toca una barra para ver su monto.',
+          ),
+          const SizedBox(height: 16),
+          _MonthBarsSection(months: months),
+        ],
         PaymentStatsSection(months: months, transactions: txCurrent),
         WorthItSection(months: months, categoriesById: categoriesById),
         FixedCostSection(months: months),
@@ -405,19 +426,51 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-class _EmptyCard extends StatelessWidget {
+/// Mes sin gastos: explica qué va a aparecer aquí y, en el mes en curso,
+/// invita a registrar el primero.
+class _EmptyMonth extends StatelessWidget {
+  const _EmptyMonth({required this.onAdd});
+
+  /// null en un mes pasado: ahí no se invita a registrar.
+  final VoidCallback? onAdd;
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(24),
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: context.colors.paperDeep,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: context.colors.rule),
       ),
-      child: Center(
-        child: Text('Sin gastos registrados este mes.',
-            style: TextStyle(color: context.colors.inkSoft, fontSize: 13)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.bar_chart_outlined, color: context.colors.inkSoft),
+          const SizedBox(height: 8),
+          Text('Sin gastos registrados este mes.',
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.ink)),
+          if (onAdd != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Cuando registres gastos verás aquí en qué se va tu plata, '
+              'qué días gastas más y cómo vas respecto del mes anterior.',
+              style: TextStyle(fontSize: 13, color: context.colors.inkSoft),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              style:
+                  FilledButton.styleFrom(backgroundColor: context.colors.ink),
+              onPressed: onAdd,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Registrar un gasto'),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -50,6 +50,10 @@ void main() {
         categoriesProvider.overrideWith((ref) => Stream.value([category])),
         monthTransactionsProvider
             .overrideWith((ref, month) => Stream.value(<Transaction>[])),
+        // Estadísticas sin gastos es corta: se construyen también sus
+        // secciones finales, que leen todos los gastos.
+        allTransactionsProvider
+            .overrideWith((ref) => Stream.value(<Transaction>[])),
         categoryBudgetsProvider
             .overrideWith((ref) => Stream.value(<CategoryBudget>[])),
         monthlyBudgetsProvider
@@ -196,7 +200,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('Estadísticas: el swipe sobre los recuadros cambia de mes',
+  testWidgets('Estadísticas: el swipe sobre la tarjeta del mes cambia de mes',
       (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     await tester.pumpWidget(app(const EstadisticasScreen(), db));
@@ -207,12 +211,21 @@ void main() {
     final prev = capitalizeMonth(DateTime(now.year, now.month - 1), monthFmt);
     expect(find.text(current), findsOneWidget);
 
-    await tester.fling(
-        find.text('PROMEDIO DIARIO'), const Offset(300, 0), 1500);
+    // Sin gastos: una sola invitación, sin recuadros en \$0 ni secciones
+    // vacías.
+    expect(find.text('Registrar un gasto'), findsOneWidget);
+    expect(find.text('PROMEDIO DIARIO'), findsNothing);
+    expect(find.text('VARIACIÓN VS. MES ANTERIOR'), findsNothing);
+    expect(find.text('ÚLTIMOS 6 MESES'), findsNothing);
+
+    const empty = 'Sin gastos registrados este mes.';
+    await tester.fling(find.text(empty), const Offset(300, 0), 1500);
     await tester.pumpAndSettle();
     expect(find.text(prev), findsOneWidget);
+    // En un mes pasado no se invita a registrar.
+    expect(find.text('Registrar un gasto'), findsNothing);
 
-    await tester.fling(find.text('TOTAL DEL MES'), const Offset(-300, 0), 1500);
+    await tester.fling(find.text(empty), const Offset(-300, 0), 1500);
     await tester.pumpAndSettle();
     expect(find.text(current), findsOneWidget);
 
