@@ -58,7 +58,10 @@ void main() {
     final month = DateTime(now.year, now.month);
 
     Future<void> pump(WidgetTester tester,
-        {required int spent, required int saved, int budget = 500000}) async {
+        {required int spent,
+        required int saved,
+        int budget = 500000,
+        List<RecurringTemplate> templates = const []}) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
       const category = Category(
@@ -103,7 +106,7 @@ void main() {
           monthContributedProvider
               .overrideWith((ref, m) => Stream.value(m == month ? saved : 0)),
           recurringTemplatesProvider
-              .overrideWith((ref) => Stream.value(<RecurringTemplate>[])),
+              .overrideWith((ref) => Stream.value(templates)),
         ],
         child: const MaterialApp(home: Scaffold(body: ResumenScreen())),
       ));
@@ -141,6 +144,28 @@ void main() {
       expect(find.text(currencyFmt.format(0)), findsOneWidget);
       expect(
           find.text('Ya usaste todo el presupuesto del mes'), findsOneWidget);
+    });
+
+    testWidgets('los pagos fijos que faltan se apartan del monto de hoy',
+        (tester) async {
+      final prev = DateTime(month.year, month.month - 1);
+      await pump(tester, spent: 400000, saved: 0, templates: [
+        RecurringTemplate(
+          id: 1,
+          categoryId: 'ocio',
+          amount: 40000,
+          note: 'Internet',
+          dayOfMonth: 28,
+          lastGeneratedYearMonth: prev.year * 100 + prev.month,
+          active: true,
+          mode: 'auto',
+        ),
+      ]);
+      // Quedan \$100.000, pero \$40.000 ya tienen destino.
+      expect(find.text(currencyFmt.format(100000)), findsOneWidget);
+      expect(find.textContaining('Aún faltan por cargar'), findsOneWidget);
+      final perDay = dailyAllowance(available: 60000, today: DateTime.now());
+      expect(find.text(currencyFmt.format(perDay)), findsOneWidget);
     });
 
     testWidgets('sin presupuesto: ofrece definirlo y no marca nada excedido',

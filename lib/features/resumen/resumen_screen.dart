@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/category_icons.dart';
 import '../../core/utils/daily_allowance.dart';
 import '../../core/utils/formatting.dart';
+import '../../core/utils/month_stats.dart';
 import '../../core/widgets/ledger_paper.dart';
 import '../../core/widgets/month_selector.dart';
 import '../../core/widgets/month_swipe.dart';
@@ -111,7 +112,12 @@ class _ResumenScreenState extends ConsumerState<ResumenScreen> {
     final prevMonth = DateTime(_month.year, _month.month - 1);
     final prevTxAsync = ref.watch(monthTransactionsProvider(prevMonth));
     final prevTx = prevTxAsync.valueOrNull;
-    final prevSpent = prevTx == null ? null : budgetSpent(prevTx);
+    // En el mes en curso la variación compara los mismos días de ambos
+    // meses: contra el mes anterior completo, siempre parecería ir a la baja.
+    final today = DateTime.now().day;
+    final prevSpent = prevTx == null
+        ? null
+        : budgetSpent(_isCurrentMonth ? upToDay(prevTx, today) : prevTx);
     final saved = ref.watch(monthContributedProvider(_month)).valueOrNull ?? 0;
 
     return categoriesAsync.when(
@@ -165,6 +171,15 @@ class _ResumenScreenState extends ConsumerState<ResumenScreen> {
           onPrev: _prev,
           onNext: _isCurrentMonth ? null : _next,
           child: _TotalCard(
+            deltaSpent: _isCurrentMonth
+                ? budgetSpent(upToDay(transactions, DateTime.now().day))
+                : totalSpent,
+            // Pagos fijos que el mes todavía va a cargar: el disponible de
+            // hoy no es para gastarlo en otra cosa.
+            pendingFixed: pendingFixedPayments(
+                ref.watch(recurringTemplatesProvider).valueOrNull ?? const [],
+                _month,
+                DateTime.now()),
             spent: totalSpent,
             saved: saved,
             budget: totalBudget,
@@ -460,9 +475,18 @@ class _TotalCard extends StatefulWidget {
     required this.budget,
     required this.prevSpent,
     required this.today,
+    required this.deltaSpent,
+    this.pendingFixed = 0,
     this.fromSavings = 0,
     this.onSetBudget,
   });
+
+  /// Gasto que se compara con [prevSpent]: en el mes en curso, solo hasta
+  /// hoy, igual que [prevSpent] cubre los mismos días del mes anterior.
+  final int deltaSpent;
+
+  /// Pagos fijos del mes que aún no se cargan (0 fuera del mes en curso).
+  final int pendingFixed;
 
   /// Sin presupuesto total (p. ej. "Aún no sé" en el recorrido inicial), la
   /// tarjeta ofrece definirlo en vez de comparar contra \$0.
@@ -499,7 +523,10 @@ class _TotalCardState extends State<_TotalCard> {
     final ratio = hasBudget ? ((spent + saved) / budget).clamp(0.0, 1.0) : 0.0;
     final barColor = overBudget ? context.colors.rust : context.colors.green;
     final delta = prevSpent != null && prevSpent > 0
-        ? _DeltaChip(spent: spent, prevSpent: prevSpent)
+        ? _DeltaChip(
+            spent: widget.deltaSpent,
+            prevSpent: prevSpent,
+            samePeriod: today != null)
         : null;
     final labelStyle = TextStyle(
         fontSize: 11, letterSpacing: 1.2, color: context.colors.inkSoft);
@@ -586,8 +613,21 @@ class _TotalCardState extends State<_TotalCard> {
                 semanticsValue: budgetUsageSemantics(spent + saved, budget),
               ),
               if (today != null) ...[
+                if (widget.pendingFixed > 0) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Aún faltan por cargar '
+                    '${currencyFmt.format(widget.pendingFixed)} de pagos fijos '
+                    'este mes.',
+                    style:
+                        TextStyle(fontSize: 12, color: context.colors.inkSoft),
+                  ),
+                ],
                 const SizedBox(height: 12),
-                _TodayAllowance(available: available, today: today),
+                _TodayAllowance(
+                    available: available,
+                    pendingFixed: widget.pendingFixed,
+                    today: today),
               ],
               Align(
                 alignment: Alignment.centerLeft,
@@ -670,19 +710,28 @@ class _Figure extends StatelessWidget {
 /// RF38: cuánto se puede gastar hoy para no pasarse del presupuesto. Con el
 /// presupuesto excedido muestra $0 (el monto excedido ya está en el desglose).
 class _TodayAllowance extends StatelessWidget {
-  const _TodayAllowance({required this.available, required this.today});
+  const _TodayAllowance(
+      {required this.available, required this.today, this.pendingFixed = 0});
   final int available;
+
+  /// Pagos fijos que aún no se cargan: se apartan antes de repartir por día.
+  final int pendingFixed;
   final DateTime today;
 
   @override
   Widget build(BuildContext context) {
-    final perDay = dailyAllowance(available: available, today: today);
+    final free = available - pendingFixed;
+    final perDay = dailyAllowance(available: free, today: today);
     final daysLeft = DateTime(today.year, today.month + 1, 0).day - today.day;
     final hint = available <= 0
         ? 'Ya usaste todo el presupuesto del mes'
-        : daysLeft == 0
-            ? 'Es el último día del mes'
-            : 'Por día, hasta fin de mes';
+        : free <= 0
+            ? 'Lo que queda está comprometido en pagos fijos'
+            : daysLeft == 0
+                ? 'Es el último día del mes'
+                : pendingFixed > 0
+                    ? 'Por día, hasta fin de mes, ya apartados tus pagos fijos'
+                    : 'Por día, hasta fin de mes';
     return Container(
       padding: const EdgeInsets.only(top: 12),
       decoration: BoxDecoration(
@@ -727,9 +776,13 @@ class _TodayAllowance extends StatelessWidget {
 /// y Awwwards. Solo se muestra si el mes anterior tuvo gasto registrado,
 /// para no calcular un porcentaje sin línea base.
 class _DeltaChip extends StatelessWidget {
-  const _DeltaChip({required this.spent, required this.prevSpent});
+  const _DeltaChip(
+      {required this.spent, required this.prevSpent, this.samePeriod = false});
   final int spent;
   final int prevSpent;
+
+  /// true en el mes en curso: ambos montos cubren los mismos días del mes.
+  final bool samePeriod;
 
   @override
   Widget build(BuildContext context) {
@@ -739,7 +792,10 @@ class _DeltaChip extends StatelessWidget {
     final color = isDown ? context.colors.green : context.colors.rust;
 
     if (diff == 0) {
-      return Text('Igual que el mes anterior',
+      return Text(
+          samePeriod
+              ? 'Igual que a esta altura del mes anterior'
+              : 'Igual que el mes anterior',
           style: TextStyle(fontSize: 11, color: context.colors.inkSoft));
     }
 
@@ -749,9 +805,14 @@ class _DeltaChip extends StatelessWidget {
         Icon(isDown ? Icons.arrow_downward : Icons.arrow_upward,
             size: 11, color: color),
         const SizedBox(width: 2),
-        Text('$pct% vs. mes anterior',
-            style: TextStyle(
-                fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+        Flexible(
+          child: Text(
+              samePeriod
+                  ? '$pct% vs. mismos días del mes anterior'
+                  : '$pct% vs. mes anterior',
+              style: TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+        ),
       ],
     );
   }

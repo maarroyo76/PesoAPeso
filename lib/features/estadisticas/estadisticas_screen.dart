@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/category_icons.dart';
+import '../../core/utils/daily_allowance.dart';
 import '../../core/utils/formatting.dart';
+import '../../core/utils/month_stats.dart';
 import '../../core/widgets/info_hint.dart';
 import '../../core/widgets/month_selector.dart';
 import '../../core/widgets/month_swipe.dart';
@@ -163,17 +165,36 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
       ..sort((a, b) =>
           (spentByCategory[b.id] ?? 0).compareTo(spentByCategory[a.id] ?? 0));
 
-    final recurringSpent = txCurrent
-        .where((t) => t.isRecurring)
-        .fold<int>(0, (a, t) => a + t.amount);
-    final variableSpent = totalCurrentMonth - recurringSpent;
-
     final now = DateTime.now();
     final isCurrentCalendarMonth =
         now.year == months.last.year && now.month == months.last.month;
-    final daysElapsed =
-        isCurrentCalendarMonth ? now.day : _daysInMonth(months.last);
-    final daysInMonth = _daysInMonth(months.last);
+    // Promedio diario y proyección solo sobre el gasto del día a día: los
+    // pagos fijos y las cuotas se pagan una vez al mes.
+    final pace = monthPace(
+      month: months.last,
+      today: now,
+      transactions: txCurrent,
+      templates: ref.watch(recurringTemplatesProvider).valueOrNull ?? const [],
+    );
+    // En el mes en curso, la variación compara los mismos días de ambos
+    // meses: contra el mes anterior completo, todo parecería ir a la baja.
+    var deltaCurrent = spentByCategory;
+    var deltaPrev = prevSpentByCategory;
+    if (isCurrentCalendarMonth) {
+      Map<String, int> byCategory(List<Transaction> txs) {
+        final result = <String, int>{};
+        for (final t in upToDay(txs, now.day)) {
+          result[t.categoryId] = (result[t.categoryId] ?? 0) + t.amount;
+        }
+        return result;
+      }
+
+      deltaCurrent = byCategory(txCurrent);
+      deltaPrev = byCategory(txPrev);
+    }
+    final fromSavings = txCurrent
+        .where((t) => !countsAgainstBudget(t))
+        .fold<int>(0, (a, t) => a + t.amount);
     final hasHistory = months.any((m) =>
         ref.watch(monthTransactionsProvider(m)).valueOrNull?.isNotEmpty ??
         false);
@@ -213,6 +234,7 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
             spentByCategory: spentByCategory,
             totalSpent: totalCurrentMonth,
             totalBudget: totalBudget,
+            fromSavings: fromSavings,
             touchedIndex: _touchedIndex,
             onTouch: (i) => setState(() => _touchedIndex = i),
           ),
@@ -267,40 +289,38 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
                   'mouse sobre cada recuadro para saber qué significa.',
             ),
             const SizedBox(height: 16),
-            _InsightGrid(
-              totalSpent: totalCurrentMonth,
-              daysElapsed: daysElapsed,
-              daysInMonth: daysInMonth,
-              recurringSpent: recurringSpent,
-              variableSpent: variableSpent,
-              isCurrentMonth: isCurrentCalendarMonth,
-            ),
+            _InsightGrid(pace: pace),
             // Sin mes anterior no hay con qué comparar.
             if (txPrev.isNotEmpty) ...[
               const SizedBox(height: 32),
-              const SectionLabel(
+              SectionLabel(
                 'Variación vs. mes anterior',
-                info:
-                    'Compara lo gastado en cada categoría con el mes anterior. '
-                    'Una flecha hacia arriba significa que gastaste más; hacia '
-                    'abajo, que gastaste menos.',
+                info: isCurrentCalendarMonth
+                    ? 'Compara lo gastado en cada categoría entre el 1 y el '
+                        '${now.day} de este mes con los mismos días del mes '
+                        'anterior. Una flecha hacia arriba significa que '
+                        'llevas gastado más; hacia abajo, menos.'
+                    : 'Compara lo gastado en cada categoría con el mes '
+                        'anterior. Una flecha hacia arriba significa que '
+                        'gastaste más; hacia abajo, que gastaste menos.',
               ),
               const SizedBox(height: 12),
               _CategoryDeltaSection(
                 categories: categories,
-                spentByCategory: spentByCategory,
-                prevSpentByCategory: prevSpentByCategory,
+                spentByCategory: deltaCurrent,
+                prevSpentByCategory: deltaPrev,
               ),
             ],
             const SizedBox(height: 32),
             const SectionLabel(
               'Gasto por día de la semana',
-              info: 'Suma de lo gastado cada día de la semana durante este mes '
-                  '(L = lunes … D = domingo). Sirve para ver qué días pesan más '
-                  'en tu bolsillo.',
+              info: 'Lo que gastas en promedio cada día de la semana (L = '
+                  'lunes … D = domingo) en el día a día. No incluye pagos '
+                  'fijos ni cuotas, que caen en el día que toque ese mes.',
             ),
             const SizedBox(height: 16),
-            _WeekdaySection(transactions: txCurrent),
+            _WeekdaySection(
+                totals: weekdayAverages(txCurrent, months.last, now)),
           ],
           // El gráfico de tendencia necesita al menos un mes con gastos.
           if (hasHistory) ...[
@@ -321,9 +341,6 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
       ],
     );
   }
-
-  int _daysInMonth(DateTime month) =>
-      DateTime(month.year, month.month + 1, 0).day;
 }
 
 /// Cuadro de 4 cifras rápidas — inspirado en los grids de stat cards de
@@ -331,66 +348,49 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
 /// cierre, y el quiebre recurrente/variable que solo esta app puede
 /// mostrar porque ya distingue gastos recurrentes de manuales).
 class _InsightGrid extends StatelessWidget {
-  const _InsightGrid({
-    required this.totalSpent,
-    required this.daysElapsed,
-    required this.daysInMonth,
-    required this.recurringSpent,
-    required this.variableSpent,
-    required this.isCurrentMonth,
-  });
-
-  final int totalSpent;
-  final int daysElapsed;
-  final int daysInMonth;
-  final int recurringSpent;
-  final int variableSpent;
-  final bool isCurrentMonth;
+  const _InsightGrid({required this.pace});
+  final MonthPace pace;
 
   @override
   Widget build(BuildContext context) {
-    final avgDaily = daysElapsed > 0 ? (totalSpent / daysElapsed).round() : 0;
-    // Para un mes ya cerrado, "proyección" no tiene sentido — daysElapsed ya
-    // viene igualado a daysInMonth, así que esto da exactamente el total
-    // gastado. Solo cambia la etiqueta para no llamar "proyección" a un
-    // hecho consumado.
-    final projected = avgDaily * daysInMonth;
-    final total = recurringSpent + variableSpent;
-    final recurringPct = total > 0 ? (recurringSpent / total * 100).round() : 0;
-    final variablePct = total > 0 ? 100 - recurringPct : 0;
+    final isCurrentMonth = pace.isCurrent;
+    final fixedPct =
+        pace.total > 0 ? (pace.fixed / pace.total * 100).round() : 0;
+    final variablePct = pace.total > 0 ? 100 - fixedPct : 0;
 
     final tiles = [
       _StatTile(
         label: 'PROMEDIO DIARIO',
-        value: currencyFmt.format(avgDaily),
-        info: isCurrentMonth
-            ? 'Cuánto gastas en promedio por día: el gasto total del mes '
-                'dividido por los días que han pasado.'
-            : 'Cuánto gastaste en promedio por día: el gasto total del mes '
-                'dividido por los días del mes.',
+        value: currencyFmt.format(pace.dailyAverage),
+        info: 'Lo que ${isCurrentMonth ? 'gastas' : 'gastaste'} por día en el '
+            'día a día (comida, transporte, salidas). No incluye pagos fijos '
+            'ni cuotas, que se pagan una vez al mes, ni lo pagado con ahorro.',
       ),
       _StatTile(
         label: isCurrentMonth ? 'PROYECCIÓN' : 'TOTAL DEL MES',
-        value: currencyFmt.format(projected),
+        value: currencyFmt.format(pace.projected),
+        sub: isCurrentMonth && pace.pendingFixed > 0
+            ? 'incluye ${currencyFmt.format(pace.pendingFixed)} por cargar'
+            : null,
         info: isCurrentMonth
-            ? 'Estimación de cuánto habrás gastado al cierre del mes si '
-                'sigues al ritmo de tu promedio diario. Es una referencia, '
-                'no un dato exacto.'
+            ? 'Estimación del gasto al cierre del mes: lo ya registrado, '
+                'los pagos fijos que faltan por cargar y tu promedio diario '
+                'por los días que quedan. Es una referencia, no un dato '
+                'exacto.'
             : 'Suma de todo lo que gastaste en este mes.',
       ),
       _StatTile(
-        label: 'GASTO RECURRENTE',
-        value: '$recurringPct%',
-        sub: currencyFmt.format(recurringSpent),
-        info: 'Gastos fijos que se repiten solos cada mes, como el '
-            'arriendo o las suscripciones (los que marcaste como '
-            '"recurrentes"). El porcentaje es su peso sobre el gasto total '
-            'del mes.',
+        label: 'PAGOS FIJOS Y CUOTAS',
+        value: '$fixedPct%',
+        sub: currencyFmt.format(pace.fixed),
+        info: 'Lo que ya viene comprometido: pagos fijos mensuales, como el '
+            'arriendo o las suscripciones, y cuotas de compras a plazo. El '
+            'porcentaje es su peso sobre el gasto total del mes.',
       ),
       _StatTile(
         label: 'GASTO VARIABLE',
         value: '$variablePct%',
-        sub: currencyFmt.format(variableSpent),
+        sub: currencyFmt.format(pace.variable),
         info: 'Todo lo demás: gastos del día a día que registras a mano '
             '(comida, transporte, salidas) y que cambian de un mes a otro. '
             'Es la parte que más puedes ajustar.',
@@ -535,6 +535,7 @@ class _PieSection extends StatelessWidget {
     required this.spentByCategory,
     required this.totalSpent,
     required this.totalBudget,
+    required this.fromSavings,
     required this.touchedIndex,
     required this.onTouch,
   });
@@ -543,6 +544,9 @@ class _PieSection extends StatelessWidget {
   final Map<String, int> spentByCategory;
   final int totalSpent;
   final int totalBudget;
+
+  /// De [totalSpent], lo pagado con el ahorro de metas (RF52).
+  final int fromSavings;
   final int touchedIndex;
   final ValueChanged<int> onTouch;
 
@@ -604,10 +608,18 @@ class _PieSection extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                'de ${currencyFmt.format(totalBudget)}',
-                style: TextStyle(fontSize: 11, color: context.colors.inkSoft),
-              ),
+              // La torta cuenta todo lo gastado, también lo pagado con
+              // ahorro, que no sale del presupuesto: ahí no se compara.
+              if (fromSavings > 0)
+                Text(
+                  'incl. ${currencyFmt.format(fromSavings)} de ahorro',
+                  style: TextStyle(fontSize: 11, color: context.colors.inkSoft),
+                )
+              else if (totalBudget > 0)
+                Text(
+                  'de ${currencyFmt.format(totalBudget)}',
+                  style: TextStyle(fontSize: 11, color: context.colors.inkSoft),
+                ),
             ],
           ),
         ],
@@ -791,17 +803,15 @@ class _DeltaLabel extends StatelessWidget {
 /// muy distintos). Mismo estilo visual que `_MonthBarsSection` para no
 /// introducir un tercer lenguaje de gráfico en la misma pantalla.
 class _WeekdaySection extends StatelessWidget {
-  const _WeekdaySection({required this.transactions});
-  final List<Transaction> transactions;
+  const _WeekdaySection({required this.totals});
+
+  /// Promedio por día de la semana, lunes primero.
+  final List<int> totals;
 
   static const _labels = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
   @override
   Widget build(BuildContext context) {
-    final totals = List<int>.filled(7, 0);
-    for (final t in transactions) {
-      totals[t.date.weekday - 1] += t.amount;
-    }
     final maxVal = totals.reduce((a, b) => a > b ? a : b);
     final maxIndex = maxVal > 0 ? totals.indexOf(maxVal) : -1;
 
