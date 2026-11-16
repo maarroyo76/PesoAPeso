@@ -47,6 +47,7 @@ class MonthPace {
   const MonthPace({
     required this.total,
     required this.fixed,
+    required this.habitual,
     required this.pendingFixed,
     required this.dailyAverage,
     required this.projected,
@@ -58,6 +59,11 @@ class MonthPace {
 
   /// De [total], lo que viene de pagos fijos y cuotas.
   final int fixed;
+
+  /// De [total], los gastos habituales confirmados (RF47): previsibles como
+  /// un pago fijo, pero del día a día y se pueden saltar. Por eso van aparte
+  /// de [fixed] y sí entran en [dailyAverage].
+  final int habitual;
 
   /// Pagos fijos del mes que aún no se cargan (solo en el mes en curso).
   final int pendingFixed;
@@ -71,8 +77,8 @@ class MonthPace {
   final int projected;
   final bool isCurrent;
 
-  /// Lo que no es fijo.
-  int get variable => total - fixed;
+  /// Lo que no es fijo ni habitual: el resto del día a día.
+  int get rest => total - fixed - habitual;
 }
 
 /// Ritmo de [month] visto desde [today], con [transactions] del mes.
@@ -81,6 +87,7 @@ MonthPace monthPace({
   required DateTime today,
   required List<Transaction> transactions,
   required Iterable<RecurringTemplate> templates,
+  Set<int> habitualTransactionIds = const {},
 }) {
   final m = monthOf(month);
   final isCurrent = m == monthOf(today);
@@ -95,6 +102,8 @@ MonthPace monthPace({
   return MonthPace(
     total: total,
     fixed: fixed,
+    habitual: _sum(transactions.where(
+        (t) => habitualTransactionIds.contains(t.id) && !isFixedExpense(t))),
     pendingFixed: pending,
     dailyAverage: average,
     projected: isCurrent ? total + pending + average * (days - elapsed) : total,

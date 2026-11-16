@@ -9,6 +9,7 @@ import '../../core/theme/category_icons.dart';
 import '../../core/utils/daily_allowance.dart';
 import '../../core/utils/formatting.dart';
 import '../../core/utils/month_stats.dart';
+import '../../core/utils/payment_stats.dart';
 import '../../core/widgets/info_hint.dart';
 import '../../core/widgets/month_selector.dart';
 import '../../core/widgets/month_swipe.dart';
@@ -175,6 +176,8 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
       today: now,
       transactions: txCurrent,
       templates: ref.watch(recurringTemplatesProvider).valueOrNull ?? const [],
+      habitualTransactionIds:
+          ref.watch(habitualTransactionIdsProvider).valueOrNull ?? const {},
     );
     // En el mes en curso, la variación compara los mismos días de ambos
     // meses: contra el mes anterior completo, todo parecería ir a la baja.
@@ -354,10 +357,6 @@ class _InsightGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCurrentMonth = pace.isCurrent;
-    final fixedPct =
-        pace.total > 0 ? (pace.fixed / pace.total * 100).round() : 0;
-    final variablePct = pace.total > 0 ? 100 - fixedPct : 0;
-
     final tiles = [
       _StatTile(
         label: 'PROMEDIO DIARIO',
@@ -379,22 +378,6 @@ class _InsightGrid extends StatelessWidget {
                 'exacto.'
             : 'Suma de todo lo que gastaste en este mes.',
       ),
-      _StatTile(
-        label: 'PAGOS FIJOS Y CUOTAS',
-        value: '$fixedPct%',
-        sub: currencyFmt.format(pace.fixed),
-        info: 'Lo que ya viene comprometido: pagos fijos mensuales, como el '
-            'arriendo o las suscripciones, y cuotas de compras a plazo. El '
-            'porcentaje es su peso sobre el gasto total del mes.',
-      ),
-      _StatTile(
-        label: 'GASTO VARIABLE',
-        value: '$variablePct%',
-        sub: currencyFmt.format(pace.variable),
-        info: 'Todo lo demás: gastos del día a día que registras a mano '
-            '(comida, transporte, salidas) y que cambian de un mes a otro. '
-            'Es la parte que más puedes ajustar.',
-      ),
     ];
 
     // Dos filas de dos tarjetas que toman el alto de su contenido (antes una
@@ -413,8 +396,128 @@ class _InsightGrid extends StatelessWidget {
       children: [
         row(tiles[0], tiles[1]),
         const SizedBox(height: 12),
-        row(tiles[2], tiles[3]),
+        _Composition(pace: pace),
       ],
+    );
+  }
+}
+
+/// De qué está hecho el gasto del mes, en tres grupos: lo comprometido
+/// (pagos fijos y cuotas), los gastos habituales y el resto del día a día.
+/// Los habituales van aparte porque no son ni lo uno ni lo otro: previsibles
+/// como un pago fijo, pero diarios y se pueden saltar.
+class _Composition extends StatelessWidget {
+  const _Composition({required this.pace});
+  final MonthPace pace;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = [
+      (
+        key: 'fixed',
+        label: 'Pagos fijos y cuotas',
+        amount: pace.fixed,
+        color: context.colors.ink,
+      ),
+      (
+        key: 'habitual',
+        label: 'Gastos habituales',
+        amount: pace.habitual,
+        color: context.colors.green,
+      ),
+      (
+        key: 'rest',
+        label: 'Resto del día a día',
+        amount: pace.rest,
+        color: context.colors.inkSoft,
+      ),
+      // Sin gastos habituales, esa línea en \$0 solo estorba.
+    ].where((g) => g.key != 'habitual' || g.amount > 0).toList();
+    final pct = percentagesOf({for (final g in groups) g.key: g.amount});
+
+    return InfoTooltip(
+      message: 'Pagos fijos y cuotas: lo ya registrado este mes de arriendo, '
+          'suscripciones y compras a plazo. Gastos habituales: los que '
+          'confirmas casi a diario, como el metro o la colación. Resto: lo '
+          'demás que registras a mano, la parte que más puedes ajustar.',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: context.colors.paperDeep,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.colors.rule),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('CÓMO SE COMPONE TU GASTO',
+                      style: TextStyle(
+                          fontSize: 10,
+                          letterSpacing: 1.0,
+                          color: context.colors.inkSoft)),
+                ),
+                const InfoIcon(size: 13),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: SizedBox(
+                  height: 10,
+                  child: Row(
+                    children: [
+                      for (final g in groups)
+                        if (g.amount > 0)
+                          Expanded(
+                              flex: g.amount,
+                              child: ColoredBox(color: g.color)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final g in groups)
+              MergeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                            color: g.color,
+                            borderRadius: BorderRadius.circular(2)),
+                      ),
+                      const SizedBox(width: 8),
+                      // Wrap: con letra grande el monto baja de línea.
+                      Expanded(
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          children: [
+                            Text(g.label, style: const TextStyle(fontSize: 13)),
+                            Text(
+                                '${currencyFmt.format(g.amount)} · '
+                                '${pct[g.key] ?? 0}%',
+                                style:
+                                    appAmountTextStyle.copyWith(fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

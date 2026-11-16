@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/daily_allowance.dart';
 import '../../core/utils/fixed_costs.dart';
+import '../../core/utils/month_stats.dart';
 import '../../core/utils/formatting.dart';
 import '../../core/widgets/section_label.dart';
 
@@ -38,6 +40,18 @@ class FixedCostSection extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final viewed = trend.last;
+    // Pagos fijos y cuotas esperados en el mes que se ve, y cuánto de eso
+    // todavía no es un gasto registrado.
+    final committed = viewed.recurring + viewed.installments;
+    final registeredCommitted = transactions
+        .where((t) =>
+            t.date.year == viewed.month.year &&
+            t.date.month == viewed.month.month &&
+            isFixedExpense(t) &&
+            countsAgainstBudget(t))
+        .fold<int>(0, (sum, t) => sum + t.amount);
+    final pendingCommitted =
+        (committed - registeredCommitted).clamp(0, committed);
     final budget = ref.watch(monthTotalBudgetProvider(viewed.month));
     final percent = viewed.percentOf(budget);
     final soft = TextStyle(fontSize: 12, color: context.colors.inkSoft);
@@ -50,10 +64,12 @@ class FixedCostSection extends ConsumerWidget {
         const SizedBox(height: 32),
         const SectionLabel(
           'Costo de vida fijo',
-          info: 'Lo que el mes ya trae comprometido: pagos fijos, cuotas y '
-              'gastos habituales. En el mes en curso, los habituales son los '
-              'esperados según sus días; en los meses pasados, lo que '
-              'registraste.',
+          info: 'Lo que el mes ya trae encaminado antes de que decidas nada: '
+              'pagos fijos, cuotas y gastos habituales. En el mes en curso es '
+              'lo esperado para el mes completo —incluye los pagos fijos que '
+              'aún no se cargan y los habituales de todos sus días—, por eso '
+              'es más que lo registrado hasta hoy. En los meses pasados, lo '
+              'que registraste.',
         ),
         const SizedBox(height: 12),
         Semantics(
@@ -69,10 +85,8 @@ class FixedCostSection extends ConsumerWidget {
                   style: appAmountTextStyle.copyWith(
                       fontSize: 15, fontWeight: FontWeight.w700)),
               TextSpan(
-                  text: percent == null
-                      ? ' al mes'
-                      : ' al mes · $percent% de tu presupuesto total'),
-              if (viewed.expected) const TextSpan(text: ' (estimado)'),
+                  text: '${viewed.expected ? ' esperados este mes' : ' al mes'}'
+                      '${percent == null ? '' : ' · $percent% de tu presupuesto total'}'),
             ],
           )),
         ),
@@ -86,9 +100,24 @@ class FixedCostSection extends ConsumerWidget {
             amount: viewed.installments,
             color: context.colors.rust),
         _ComponentRow(
-            label: 'Gastos habituales',
+            label: viewed.expected
+                ? 'Gastos habituales (mes completo)'
+                : 'Gastos habituales',
             amount: viewed.habitual,
             color: context.colors.green),
+        // En el mes en curso, calza esta cifra con "Pagos fijos y cuotas" de
+        // "Cómo se compone tu gasto", que solo cuenta lo ya registrado.
+        if (viewed.expected && committed > 0) ...[
+          const SizedBox(height: 6),
+          Text(
+            pendingCommitted > 0
+                ? 'De pagos fijos y cuotas ya registraste '
+                    '${currencyFmt.format(committed - pendingCommitted)}; '
+                    'faltan por cargar ${currencyFmt.format(pendingCommitted)}.'
+                : 'Los pagos fijos y cuotas de este mes ya están registrados.',
+            style: soft,
+          ),
+        ],
         const SizedBox(height: 16),
         Text('Últimos 6 meses', style: soft),
         const SizedBox(height: 6),

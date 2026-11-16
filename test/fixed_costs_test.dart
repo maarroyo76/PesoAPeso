@@ -295,7 +295,10 @@ void main() {
       await tester.pumpWidget(app(data(), FixedCostSection(months: months)));
       await tester.pumpAndSettle();
       expect(find.textContaining('de tu presupuesto total'), findsNothing);
-      expect(find.textContaining(' al mes'), findsOneWidget);
+      // El mes que se ve es noviembre de 2026: "esperados este mes" mientras
+      // sea el mes en curso, "al mes" cuando ya haya cerrado.
+      expect(find.textContaining(RegExp(r' al mes| esperados este mes')),
+          findsOneWidget);
     });
 
     testWidgets('RF63: resumen del mes de la lista de espera', (tester) async {

@@ -53,7 +53,24 @@ void main() {
       // 100.000 del día a día en 10 días; no 550.000 / 10.
       expect(pace.dailyAverage, 10000);
       expect(pace.fixed, 450000);
-      expect(pace.variable, 100000);
+      expect(pace.rest, 100000);
+    });
+
+    test('los habituales van aparte de lo fijo y cuentan en el promedio', () {
+      final metro = tx(20000, DateTime(2026, 11, 6));
+      final pace = monthPace(
+        month: month,
+        today: today,
+        transactions: [...txs, metro],
+        templates: const [],
+        habitualTransactionIds: {metro.id},
+      );
+      expect(pace.fixed, 450000);
+      expect(pace.habitual, 20000);
+      expect(pace.rest, 100000);
+      expect(pace.fixed + pace.habitual + pace.rest, pace.total);
+      // 120.000 del día a día en 10 días.
+      expect(pace.dailyAverage, 12000);
     });
 
     test('la proyección suma lo fijo una vez y proyecta solo lo variable', () {
