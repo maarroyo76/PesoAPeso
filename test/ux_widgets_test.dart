@@ -227,6 +227,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Registrar un gasto'));
+    // El desplazamiento se aplica en el cuadro siguiente.
+    await tester.pump();
     await tester.tap(find.text('Registrar un gasto'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sqlite3/open.dart';
 import 'package:peso_a_peso/core/providers/app_providers.dart';
+import 'package:peso_a_peso/core/theme/app_theme.dart';
 import 'package:peso_a_peso/core/utils/daily_allowance.dart';
 import 'package:peso_a_peso/core/utils/formatting.dart';
 import 'package:peso_a_peso/data/local/app_database.dart';
@@ -57,7 +58,7 @@ void main() {
     final month = DateTime(now.year, now.month);
 
     Future<void> pump(WidgetTester tester,
-        {required int spent, required int saved}) async {
+        {required int spent, required int saved, int budget = 500000}) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
       const category = Category(
@@ -93,8 +94,9 @@ void main() {
           categoryBudgetsProvider
               .overrideWith((ref) => Stream.value(<CategoryBudget>[])),
           monthlyBudgetsProvider.overrideWith((ref) => Stream.value([
-                MonthlyBudget(
-                    year: month.year, month: month.month, amount: 500000),
+                if (budget > 0)
+                  MonthlyBudget(
+                      year: month.year, month: month.month, amount: budget),
               ])),
           monthlyAdjustmentsProvider
               .overrideWith((ref) => Stream.value(<MonthlyAdjustment>[])),
@@ -130,6 +132,26 @@ void main() {
       expect(find.text(currencyFmt.format(0)), findsOneWidget);
       expect(
           find.text('Ya usaste todo el presupuesto del mes'), findsOneWidget);
+    });
+
+    testWidgets('sin presupuesto: ofrece definirlo y no marca nada excedido',
+        (tester) async {
+      await pump(tester, spent: 12000, saved: 0, budget: 0);
+      expect(find.text('Definir presupuesto'), findsOneWidget);
+      expect(find.textContaining('presupuestado'), findsNothing);
+      expect(find.text('Excedido'), findsNothing);
+      expect(find.text('PUEDES GASTAR HOY'), findsNothing);
+      // La categoría tampoco tiene presupuesto: no va en rojo.
+      expect(find.text('Sin presupuesto'), findsOneWidget);
+      final context = tester.element(find.text('Sin presupuesto'));
+      final rust = context.colors.rust;
+      final amounts =
+          tester.widgetList<Text>(find.text(currencyFmt.format(12000)));
+      expect(amounts.any((t) => t.style?.color == rust), isFalse);
+
+      await tester.tap(find.text('Definir presupuesto'));
+      final container = ProviderScope.containerOf(context);
+      expect(container.read(selectedTabProvider), 1);
     });
   });
 }

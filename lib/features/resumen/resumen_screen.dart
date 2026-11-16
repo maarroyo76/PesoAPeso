@@ -169,6 +169,10 @@ class _ResumenScreenState extends ConsumerState<ResumenScreen> {
             budget: totalBudget,
             prevSpent: prevSpent,
             today: _isCurrentMonth ? DateTime.now() : null,
+            // Presupuestos es la segunda pestaña.
+            onSetBudget: _isCurrentMonth
+                ? () => ref.read(selectedTabProvider.notifier).state = 1
+                : null,
             fromSavings: transactions
                 .where((t) => !countsAgainstBudget(t))
                 .fold<int>(0, (a, t) => a + t.amount),
@@ -450,7 +454,12 @@ class _TotalCard extends StatelessWidget {
     required this.prevSpent,
     required this.today,
     this.fromSavings = 0,
+    this.onSetBudget,
   });
+
+  /// Sin presupuesto total (p. ej. "Aún no sé" en el recorrido inicial), la
+  /// tarjeta ofrece definirlo en vez de comparar contra \$0.
+  final VoidCallback? onSetBudget;
   final int spent;
   final int saved;
 
@@ -512,15 +521,36 @@ class _TotalCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text('de ${currencyFmt.format(budget)} presupuestado',
-                style: TextStyle(fontSize: 13, color: context.colors.inkSoft)),
-            const SizedBox(height: 16),
-            LedgerCuadreBar(
-              ratio: ratio,
-              color: barColor,
-              semanticsLabel: 'Presupuesto del mes',
-              semanticsValue: budgetUsageSemantics(spent + saved, budget),
-            ),
+            if (budget > 0) ...[
+              Text('de ${currencyFmt.format(budget)} presupuestado',
+                  style:
+                      TextStyle(fontSize: 13, color: context.colors.inkSoft)),
+              const SizedBox(height: 16),
+              LedgerCuadreBar(
+                ratio: ratio,
+                color: barColor,
+                semanticsLabel: 'Presupuesto del mes',
+                semanticsValue: budgetUsageSemantics(spent + saved, budget),
+              ),
+            ] else ...[
+              Text(
+                'Sin presupuesto para este mes. Con uno verás cuánto te '
+                'queda y cuánto puedes gastar por día.',
+                style: TextStyle(fontSize: 13, color: context.colors.inkSoft),
+              ),
+              if (onSetBudget != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.colors.ink,
+                      padding: EdgeInsets.zero,
+                    ),
+                    onPressed: onSetBudget,
+                    child: const Text('Definir presupuesto'),
+                  ),
+                ),
+            ],
             if (budget > 0) ...[
               const SizedBox(height: 12),
               // Wrap: con letra grande las cifras bajan a otra línea.
@@ -686,7 +716,8 @@ class _CategoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = context.colors.category(category.colorValue);
     final ratio = budget > 0 ? (spent / budget).clamp(0.0, 1.0) : 0.0;
-    final overBudget = spent > budget;
+    // Sin presupuesto no hay nada que exceder: el gasto no se marca en rojo.
+    final overBudget = budget > 0 && spent > budget;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -757,7 +788,10 @@ class _CategoryRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text('Presupuesto: ${currencyFmt.format(budget)}',
+                  Text(
+                      budget > 0
+                          ? 'Presupuesto: ${currencyFmt.format(budget)}'
+                          : 'Sin presupuesto',
                       style: TextStyle(
                           fontSize: 11, color: context.colors.inkSoft)),
                 ],

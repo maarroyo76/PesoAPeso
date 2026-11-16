@@ -469,7 +469,9 @@ class _BudgetRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = context.colors.category(category.colorValue);
     final ratio = budget > 0 ? (spent / budget).clamp(0.0, 1.0) : 0.0;
-    final overBudget = spent > budget;
+    // Sin presupuesto no hay nada que exceder: no se marca en rojo.
+    final hasBudget = budget > 0;
+    final overBudget = hasBudget && spent > budget;
     final remaining = budget - spent;
 
     return Padding(
@@ -555,9 +557,11 @@ class _BudgetRow extends StatelessWidget {
                               ? context.colors.rust
                               : context.colors.inkSoft)),
                   Text(
-                    overBudget
-                        ? 'Excedido: ${currencyFmt.format(-remaining)}'
-                        : 'Disponible: ${currencyFmt.format(remaining)}',
+                    !hasBudget
+                        ? 'Sin presupuesto · toca para definirlo'
+                        : overBudget
+                            ? 'Excedido: ${currencyFmt.format(-remaining)}'
+                            : 'Disponible: ${currencyFmt.format(remaining)}',
                     style: TextStyle(
                         fontSize: 11,
                         color: overBudget
