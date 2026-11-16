@@ -129,6 +129,85 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   String? _installmentsError;
   String? _submitError;
 
+  /// Con true se ven fecha, método de pago, cuotas y recurrencia. Al editar
+  /// siempre; al registrar, solo si el usuario los abrió (se recuerda).
+  bool _showMore = false;
+  static const _showMoreKey = 'expense_form_more_options';
+
+  bool get _hasMoreToggle => !widget.compact && !widget.isEditing;
+  bool get _moreVisible => !widget.compact && (widget.isEditing || _showMore);
+
+  Future<void> _loadShowMore() async {
+    try {
+      final saved =
+          await ref.read(settingsRepositoryProvider).get(_showMoreKey);
+      if (mounted && saved == 'true') setState(() => _showMore = true);
+    } catch (_) {
+      // Sin ajustes disponibles, parte plegado.
+    }
+  }
+
+  void _toggleMore() {
+    setState(() => _showMore = !_showMore);
+    ref
+        .read(settingsRepositoryProvider)
+        .set(_showMoreKey, '$_showMore')
+        .catchError((_) {});
+  }
+
+  /// Plegado, resume lo que el gasto llevará igual: la fecha y el método.
+  Widget _moreOptionsToggle() {
+    final methods = ref.watch(paymentMethodsProvider).valueOrNull ?? const [];
+    final method =
+        methods.where((m) => m.id == _selectedPaymentMethodId).firstOrNull;
+    final summary = [
+      _formatSelectedDate(),
+      if (method != null) paymentMethodLabel(method),
+      if (_installmentChoice() case final choice?) '${choice.count} cuotas',
+      if (_isRecurring) 'recurrente',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Semantics(
+        button: true,
+        expanded: _showMore,
+        child: InkWell(
+          onTap: _toggleMore,
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Icon(_showMore ? Icons.expand_less : Icons.expand_more,
+                    size: 20, color: context.colors.ink),
+                const SizedBox(width: 6),
+                // Con letra grande el resumen baja a otra línea.
+                Expanded(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      Text(_showMore ? 'Menos opciones' : 'Más opciones',
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: context.colors.ink)),
+                      if (!_showMore)
+                        Text(summary,
+                            style: TextStyle(
+                                fontSize: 12, color: context.colors.inkSoft)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -139,6 +218,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     if (!widget.isEditing && _selectedPaymentMethodId == null) {
       _preselectLastUsedPaymentMethod();
     }
+    if (_hasMoreToggle) _loadShowMore();
     if (widget.focusAmount) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.focusAmount) _amountFocus.requestFocus();
@@ -467,8 +547,23 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                       ))
                   .toList(),
             ),
-            // Compacto: solo monto, categoría y nota.
-            if (!widget.compact) ...[
+            const SizedBox(height: 16),
+            Text('Nota (opcional)', style: _labelStyle),
+            TextField(
+              controller: _noteController,
+              maxLength: kMaxNoteLength,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                border: UnderlineInputBorder(),
+                hintText: 'ej. almuerzo con equipo',
+              ),
+            ),
+            // Lo esencial es monto y categoría. Fecha, método de pago, cuotas
+            // y recurrencia quedan a un toque, y el formulario recuerda si el
+            // usuario los usa.
+            if (_hasMoreToggle) _moreOptionsToggle(),
+            if (_moreVisible) ...[
               const SizedBox(height: 16),
               Text('Fecha', style: _labelStyle),
               const SizedBox(height: 8),
@@ -518,25 +613,13 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
               ],
             ],
             const SizedBox(height: 16),
-            Text('Nota (opcional)', style: _labelStyle),
-            TextField(
-              controller: _noteController,
-              maxLength: kMaxNoteLength,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                border: UnderlineInputBorder(),
-                hintText: 'ej. almuerzo con equipo',
-              ),
-            ),
-            const SizedBox(height: 16),
             // Al editar no se ofrece el switch: cambiar el flag no crea ni
             // borra la plantilla recurrente, solo desincronizaría ambos. Las
             // plantillas se administran en "Gastos recurrentes".
             // Una compra en cuotas ya genera sus gastos de los meses
             // siguientes; no puede ser además recurrente.
-            if (!widget.isEditing &&
-                !widget.compact &&
+            if (_moreVisible &&
+                !widget.isEditing &&
                 _installmentChoice() == null) ...[
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

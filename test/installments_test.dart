@@ -226,6 +226,8 @@ void main() {
       ));
       await settle(tester);
 
+      await tester.tap(find.text('Más opciones'));
+      await tester.pump();
       expect(find.text('Cuotas'), findsNothing,
           reason: 'sin método de crédito elegido no se ofrecen cuotas');
       await tester.tap(find.text('CMR'));

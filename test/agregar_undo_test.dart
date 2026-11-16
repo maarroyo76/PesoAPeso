@@ -111,6 +111,10 @@ void main() {
     final db = await pumpAgregar(tester);
 
     await tester.enterText(find.byType(TextField).first, '300000');
+    await tester.tap(find.text('Más opciones'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Gasto recurrente'));
+    await tester.pump();
     await tester.tap(find.text('Gasto recurrente'));
     await tester.tap(find.text('Registrar gasto'));
     await settle(tester);

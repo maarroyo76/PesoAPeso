@@ -62,6 +62,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // Al editar, la fecha está a la vista sin abrir "Más opciones".
+    expect(find.text('Más opciones'), findsNothing);
     await tester.tap(find.byIcon(Icons.calendar_today_outlined));
     await tester.pumpAndSettle();
 
@@ -139,6 +141,12 @@ void main() {
 
     await tester.pumpWidget(form(editing: false, onSubmit: () {}));
     await tester.pumpAndSettle();
+    // Al registrar, lo opcional parte plegado.
+    expect(find.text('Gasto recurrente'), findsNothing);
+    expect(find.text('Fecha'), findsNothing);
+    await tester.tap(find.text('Más opciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fecha'), findsOneWidget);
     expect(find.text('Gasto recurrente'), findsOneWidget);
   });
 
