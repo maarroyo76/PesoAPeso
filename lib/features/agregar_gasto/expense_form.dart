@@ -117,6 +117,12 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   bool _submitPressed = false;
   bool _submitting = false;
 
+  /// Los errores van junto al campo y no en un aviso inferior: en la hoja
+  /// de registro, un SnackBar queda tapado por la propia hoja.
+  String? _amountError;
+  String? _installmentsError;
+  String? _submitError;
+
   @override
   void initState() {
     super.initState();
@@ -185,46 +191,41 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     if (_submitting) return;
     final amount = parsePositiveAmount(_amountController.text);
     final categoryId = _selectedCategoryId;
-    if (_installmentsEnabled &&
+    final badInstallments = _installmentsEnabled &&
         _installmentsController.text.isNotEmpty &&
-        _installmentChoice() == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-              'Las cuotas van de $kMinInstallments a $kMaxInstallments. '
-              'Déjalo vacío si es en una sola cuota.'),
-          backgroundColor: context.colors.rust,
-        ),
-      );
-      return;
-    }
-    if (amount == null || categoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(kInvalidAmountMessage),
-          duration: const Duration(milliseconds: 1500),
-          backgroundColor: context.colors.rust,
-        ),
-      );
+        _installmentChoice() == null;
+    if (amount == null || categoryId == null || badInstallments) {
+      setState(() {
+        _amountError = amount == null ? kInvalidAmountMessage : null;
+        _installmentsError = badInstallments
+            ? 'De $kMinInstallments a $kMaxInstallments, o vacío si es una '
+                'sola cuota'
+            : null;
+      });
+      if (amount == null) _amountFocus.requestFocus();
       return;
     }
     // Guarda de reentrada: un doble toque rápido no debe guardar ni cerrar
     // la pantalla dos veces.
     _submitting = true;
+    if (_amountError != null ||
+        _installmentsError != null ||
+        _submitError != null) {
+      setState(() {
+        _amountError = null;
+        _installmentsError = null;
+        _submitError = null;
+      });
+    }
     try {
       await _submit(amount, categoryId);
     } catch (e) {
       // UX09: mensaje para el usuario; el formulario conserva lo ingresado.
       debugPrint('ExpenseForm: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(widget.isEditing
-                ? 'No se pudieron guardar los cambios. Inténtalo de nuevo.'
-                : 'No se pudo registrar el gasto. Inténtalo de nuevo.'),
-            backgroundColor: context.colors.rust,
-          ),
-        );
+        setState(() => _submitError = widget.isEditing
+            ? 'No se pudieron guardar los cambios. Inténtalo de nuevo.'
+            : 'No se pudo registrar el gasto. Inténtalo de nuevo.');
       }
     } finally {
       _submitting = false;
@@ -381,13 +382,16 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
             AnimatedContainer(
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeOut,
-              margin: const EdgeInsets.only(top: 4, bottom: 16),
+              margin: EdgeInsets.only(
+                  top: 4, bottom: _amountError == null ? 16 : 4),
               decoration: BoxDecoration(
                 border: Border(
                   bottom: BorderSide(
-                    color: _justSubmitted
-                        ? context.colors.green
-                        : context.colors.ink,
+                    color: _amountError != null
+                        ? context.colors.rust
+                        : _justSubmitted
+                            ? context.colors.green
+                            : context.colors.ink,
                     width: 2,
                   ),
                 ),
@@ -402,8 +406,9 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                       focusNode: _amountFocus,
                       // Actualiza el resumen de cuotas (RF34) al escribir.
                       onChanged: (_) {
-                        if (_installmentsController.text.isNotEmpty) {
-                          setState(() {});
+                        if (_installmentsController.text.isNotEmpty ||
+                            _amountError != null) {
+                          setState(() => _amountError = null);
                         }
                       },
                       keyboardType: TextInputType.number,
@@ -419,6 +424,16 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                 ],
               ),
             ),
+            if (_amountError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(_amountError!,
+                      style:
+                          TextStyle(fontSize: 12, color: context.colors.rust)),
+                ),
+              ),
             // Reglas de uso del catálogo, como ayuda al elegir categoría.
             InfoTooltip(
               message: kCategoryUsageRules,
@@ -525,6 +540,16 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
               ),
               const SizedBox(height: 16),
             ],
+            if (_submitError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(_submitError!,
+                      style:
+                          TextStyle(fontSize: 13, color: context.colors.rust)),
+                ),
+              ),
             SizedBox(
               width: double.infinity,
               child: Listener(
@@ -600,11 +625,13 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(2),
                 ],
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
+                onChanged: (_) => setState(() => _installmentsError = null),
+                decoration: InputDecoration(
                   labelText: 'Cuotas',
                   hintText: 'Sin cuotas',
-                  border: UnderlineInputBorder(),
+                  errorText: _installmentsError,
+                  errorMaxLines: 3,
+                  border: const UnderlineInputBorder(),
                 ),
               ),
             ),

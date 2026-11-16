@@ -248,6 +248,28 @@ void main() {
     await db.close();
   });
 
+  testWidgets('sin monto, el error sale junto al campo y no en un aviso',
+      (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await tester.pumpWidget(app(const AgregarScreen(), db));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Registrar gasto'));
+    await tester.pump();
+    await tester.tap(find.text('Registrar gasto'));
+    await tester.pump();
+    expect(find.text('Ingresa un monto mayor a 0'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+
+    // Al escribir, el error desaparece.
+    await tester.enterText(find.byType(TextField).first, '1500');
+    await tester.pump();
+    expect(find.text('Ingresa un monto mayor a 0'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
   testWidgets('Ajustes muestra cada sección con su nombre (UX05)',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AjustesScreen()));
