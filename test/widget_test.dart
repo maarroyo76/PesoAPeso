@@ -76,6 +76,24 @@ void main() {
     // UX04: el shell con el botón central de registro.
     expect(find.text('Registrar'), findsOneWidget);
 
+    // Tras el recorrido, Resumen guía los primeros pasos; nada está hecho
+    // todavía ("Aún no sé" y "Lo hago después").
+    expect(find.text('Primeros pasos'), findsOneWidget);
+    expect(find.text('0 de 4'), findsOneWidget);
+    expect(find.text('Define tu presupuesto del mes'), findsOneWidget);
+
+    // Un paso lleva a su pantalla: el presupuesto está en la segunda pestaña.
+    await tester.tap(find.text('Define tu presupuesto del mes'));
+    await tester.pumpAndSettle();
+    expect(find.text('PRESUPUESTO TOTAL'), findsOneWidget);
+    await tester.tap(find.text('Resumen'));
+    await tester.pumpAndSettle();
+
+    // Se puede ocultar, y no vuelve.
+    await tester.tap(find.byTooltip('Ocultar primeros pasos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Primeros pasos'), findsNothing);
+
     // Desmontar el árbol DENTRO del test (no dejárselo al teardown
     // automático): así los timers de limpieza de drift que dispara la
     // cancelación de las suscripciones de los StreamProvider (uno por tab

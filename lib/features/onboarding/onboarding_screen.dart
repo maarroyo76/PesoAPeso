@@ -13,6 +13,7 @@ import '../../core/widgets/load_error.dart';
 import '../../data/local/app_database.dart';
 import '../../data/repositories/backup_repository.dart';
 import '../agregar_gasto/expense_form.dart';
+import '../resumen/first_steps_card.dart';
 
 /// RF23: clave en AppSettings que marca el recorrido inicial como
 /// completado (u omitido). Las instalaciones que ya existían antes de
@@ -71,10 +72,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  Future<void> _finish() async {
-    await ref
-        .read(settingsRepositoryProvider)
-        .set(kOnboardingCompletedKey, 'true');
+  /// [guide]: deja activa la guía "Primeros pasos" de Resumen. Quien restaura
+  /// un respaldo ya conoce la app y no la necesita.
+  Future<void> _finish({bool guide = true}) async {
+    final settings = ref.read(settingsRepositoryProvider);
+    if (guide) await settings.set(kFirstStepsKey, kFirstStepsPending);
+    await settings.set(kOnboardingCompletedKey, 'true');
     widget.onDone();
   }
 
@@ -89,7 +92,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           final Uint8List? bytes = await BackupRepository.pickBackupFile();
           if (bytes == null) return;
           await ref.read(backupRepositoryProvider).restoreFromBytes(bytes);
-          await _finish();
+          await _finish(guide: false);
         } on FormatException catch (e) {
           messenger.showSnackBar(
               SnackBar(content: Text(e.message), backgroundColor: rust));
