@@ -28,6 +28,36 @@ class EstadisticasScreen extends ConsumerStatefulWidget {
 
 class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
   int _touchedIndex = -1;
+
+  /// Con true se ve el análisis completo (cifras del mes, variación, día de
+  /// la semana, 6 meses y las secciones avanzadas). Se recuerda.
+  bool _showMore = false;
+  static const _showMoreKey = 'stats_more_analysis';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadShowMore();
+  }
+
+  Future<void> _loadShowMore() async {
+    try {
+      final saved =
+          await ref.read(settingsRepositoryProvider).get(_showMoreKey);
+      if (mounted && saved == 'true') setState(() => _showMore = true);
+    } catch (_) {
+      // Sin ajustes disponibles, parte plegado.
+    }
+  }
+
+  void _toggleMore() {
+    setState(() => _showMore = !_showMore);
+    ref
+        .read(settingsRepositoryProvider)
+        .set(_showMoreKey, '$_showMore')
+        .catchError((_) {});
+  }
+
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
   void _prev() {
@@ -172,26 +202,6 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
             ),
           ),
         ] else ...[
-          SectionLabel(
-            isCurrentCalendarMonth ? 'Mes actual' : 'Resumen del mes',
-            info: 'Cifras rápidas del mes que estás viendo. Toca o pasa el '
-                'mouse sobre cada recuadro para saber qué significa.',
-          ),
-          const SizedBox(height: 16),
-          MonthSwipe(
-            month: _month,
-            onPrev: _prev,
-            onNext: _isCurrentMonth ? null : _next,
-            child: _InsightGrid(
-              totalSpent: totalCurrentMonth,
-              daysElapsed: daysElapsed,
-              daysInMonth: daysInMonth,
-              recurringSpent: recurringSpent,
-              variableSpent: variableSpent,
-              isCurrentMonth: isCurrentCalendarMonth,
-            ),
-          ),
-          const SizedBox(height: 24),
           const SectionLabel(
             'Gasto por categoría',
             info: 'Cómo se reparte tu gasto del mes entre categorías. Toca '
@@ -207,37 +217,19 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
             onTouch: (i) => setState(() => _touchedIndex = i),
           ),
           const SizedBox(height: 20),
-          _Legend(
-            categories: activeCats,
-            spentByCategory: spentByCategory,
-            totalSpent: totalCurrentMonth,
-            touchedIndex: _touchedIndex,
-          ),
-          // Sin mes anterior no hay con qué comparar.
-          if (txPrev.isNotEmpty) ...[
-            const SizedBox(height: 32),
-            const SectionLabel(
-              'Variación vs. mes anterior',
-              info: 'Compara lo gastado en cada categoría con el mes anterior. '
-                  'Una flecha hacia arriba significa que gastaste más; hacia '
-                  'abajo, que gastaste menos.',
-            ),
-            const SizedBox(height: 12),
-            _CategoryDeltaSection(
-              categories: categories,
+          // El swipe de mes va sobre la lista: el gráfico tiene sus propios
+          // toques.
+          MonthSwipe(
+            month: _month,
+            onPrev: _prev,
+            onNext: _isCurrentMonth ? null : _next,
+            child: _Legend(
+              categories: activeCats,
               spentByCategory: spentByCategory,
-              prevSpentByCategory: prevSpentByCategory,
+              totalSpent: totalCurrentMonth,
+              touchedIndex: _touchedIndex,
             ),
-          ],
-          const SizedBox(height: 32),
-          const SectionLabel(
-            'Gasto por día de la semana',
-            info: 'Suma de lo gastado cada día de la semana durante este mes '
-                '(L = lunes … D = domingo). Sirve para ver qué días pesan más '
-                'en tu bolsillo.',
           ),
-          const SizedBox(height: 16),
-          _WeekdaySection(transactions: txCurrent),
           const SizedBox(height: 32),
           const SectionLabel(
             'Mayores gastos del mes',
@@ -250,21 +242,82 @@ class _EstadisticasScreenState extends ConsumerState<EstadisticasScreen> {
             categoriesById: categoriesById,
           ),
         ],
-        // El gráfico de tendencia necesita al menos un mes con gastos.
-        if (hasHistory) ...[
-          const SizedBox(height: 32),
-          const SectionLabel(
-            'Últimos 6 meses',
-            info: 'Gasto total de cada uno de los 6 meses que terminan en el '
-                'mes que estás viendo. Toca una barra para ver su monto.',
+        // Lo básico arriba (en qué se fue la plata y los gastos más
+        // grandes); el resto del análisis queda a un toque y se recuerda.
+        if (txCurrent.isNotEmpty || hasHistory) ...[
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: context.colors.ink,
+              side: BorderSide(color: context.colors.rule),
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: _toggleMore,
+            icon: Icon(_showMore ? Icons.expand_less : Icons.expand_more,
+                size: 18),
+            label: Text(_showMore ? 'Ver menos análisis' : 'Ver más análisis'),
           ),
-          const SizedBox(height: 16),
-          _MonthBarsSection(months: months),
         ],
-        PaymentStatsSection(months: months, transactions: txCurrent),
-        WorthItSection(months: months, categoriesById: categoriesById),
-        FixedCostSection(months: months),
-        WishlistStatsSection(month: months.last),
+        if (_showMore) ...[
+          if (txCurrent.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            SectionLabel(
+              isCurrentCalendarMonth ? 'Mes actual' : 'Resumen del mes',
+              info: 'Cifras rápidas del mes que estás viendo. Toca o pasa el '
+                  'mouse sobre cada recuadro para saber qué significa.',
+            ),
+            const SizedBox(height: 16),
+            _InsightGrid(
+              totalSpent: totalCurrentMonth,
+              daysElapsed: daysElapsed,
+              daysInMonth: daysInMonth,
+              recurringSpent: recurringSpent,
+              variableSpent: variableSpent,
+              isCurrentMonth: isCurrentCalendarMonth,
+            ),
+            // Sin mes anterior no hay con qué comparar.
+            if (txPrev.isNotEmpty) ...[
+              const SizedBox(height: 32),
+              const SectionLabel(
+                'Variación vs. mes anterior',
+                info:
+                    'Compara lo gastado en cada categoría con el mes anterior. '
+                    'Una flecha hacia arriba significa que gastaste más; hacia '
+                    'abajo, que gastaste menos.',
+              ),
+              const SizedBox(height: 12),
+              _CategoryDeltaSection(
+                categories: categories,
+                spentByCategory: spentByCategory,
+                prevSpentByCategory: prevSpentByCategory,
+              ),
+            ],
+            const SizedBox(height: 32),
+            const SectionLabel(
+              'Gasto por día de la semana',
+              info: 'Suma de lo gastado cada día de la semana durante este mes '
+                  '(L = lunes … D = domingo). Sirve para ver qué días pesan más '
+                  'en tu bolsillo.',
+            ),
+            const SizedBox(height: 16),
+            _WeekdaySection(transactions: txCurrent),
+          ],
+          // El gráfico de tendencia necesita al menos un mes con gastos.
+          if (hasHistory) ...[
+            const SizedBox(height: 32),
+            const SectionLabel(
+              'Últimos 6 meses',
+              info: 'Gasto total de cada uno de los 6 meses que terminan en el '
+                  'mes que estás viendo. Toca una barra para ver su monto.',
+            ),
+            const SizedBox(height: 16),
+            _MonthBarsSection(months: months),
+          ],
+          PaymentStatsSection(months: months, transactions: txCurrent),
+          WorthItSection(months: months, categoriesById: categoriesById),
+          FixedCostSection(months: months),
+          WishlistStatsSection(month: months.last),
+        ],
       ],
     );
   }

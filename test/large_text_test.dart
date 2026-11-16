@@ -3,6 +3,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:peso_a_peso/features/estadisticas/estadisticas_screen.dart';
+
 import 'support/main_screens.dart';
 
 void main() {
@@ -16,4 +18,20 @@ void main() {
       await dispose();
     });
   }
+
+  testWidgets('Estadísticas: el análisis completo se abre con un toque',
+      (tester) async {
+    final dispose = await pumpMainScreen(tester, const EstadisticasScreen(),
+        textScale: 2.0);
+    // A la vista, solo lo básico.
+    expect(find.text('GASTO POR CATEGORÍA'), findsOneWidget);
+    expect(find.text('PROMEDIO DIARIO'), findsNothing);
+
+    await tester.scrollUntilVisible(find.text('Ver más análisis'), 200);
+    await tester.tap(find.text('Ver más análisis'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('PROMEDIO DIARIO'), 200);
+    expect(find.text('Ver menos análisis'), findsWidgets);
+    await dispose();
+  });
 }
